@@ -286,6 +286,9 @@ img,svg,canvas,video{max-width:100%}
 </div>
 <div id="modal-root"></div>
 <div id="toast-root" aria-live="polite"></div>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js"></script>
+<script>window.NT_CLOUD={"app": "transport", "product": "Transport Operator Manager", "buyUrl": "https://nyansatek.systems/product-transport.html", "price": {"standard": 200, "yearly": 2000}};</script>
+<script src="cloud.js"></script>
 <script>
 (function(){
 'use strict';
@@ -341,7 +344,7 @@ K.icon=n=>'<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="'+(I
 
 /* ================= storage ================= */
 const KEY=()=>'nyansatek_sample_'+C.id;
-function save(){try{localStorage.setItem(KEY(),JSON.stringify(S));}catch(e){}}
+function save(){if(window.NTC&&NTC.on()){NTC.changed();return;}try{localStorage.setItem(KEY(),JSON.stringify(S));}catch(e){}}
 function load(){
   let d=null;try{d=JSON.parse(localStorage.getItem(KEY()));}catch(e){}
   if(d&&d.v===C.version){S=d;}else{reseed();}
@@ -356,7 +359,7 @@ function reseed(){
 Object.defineProperty(K,'S',{get:()=>S});
 K.save=save;
 K.T=n=>{if(!S.t[n])S.t[n]=[];return S.t[n];};
-K.uid=p=>(p||'x')+(++S.seq);
+K.uid=p=>(p||'x')+(window.NTC&&NTC.on()?NTC.rid():(++S.seq));
 K.get=(n,id)=>K.T(n).find(r=>r.id===id);
 K.add=(n,row)=>{row.id=row.id||K.uid(n[0]);K.T(n).push(row);save();return row;};
 K.upd=(n,id,patch)=>{const r=K.get(n,id);if(r)Object.assign(r,patch);save();return r;};
@@ -372,7 +375,7 @@ K.log=text=>{const a=K.T('activity');a.unshift({id:K.uid('a'),at:new Date().toIS
 
 /* ================= SMS queue ================= */
 const segs=m=>Math.max(1,Math.ceil(String(m).length/160));
-K.sms=(to,msg,kind,name)=>{
+K.sms=(to,msg,kind,name)=>{if(window.NTC&&NTC.on())return NTC.sms(to,msg,kind,name);
   if(!to)return false;
   K.T('sms').unshift({id:K.uid('m'),to:String(to),name:name||'',msg,kind:kind||'General',status:'queued',at:new Date().toISOString(),credits:segs(msg)});
   save();chromeTop();
@@ -693,7 +696,7 @@ function renderSms(el){
 }
 
 /* ================= settings ================= */
-function renderSettings(el){
+function renderSettings(el){if(window.NTC&&NTC.on()){NTC.settings(el);return;}
   const st=S.settings;
   el.innerHTML='<div class="grid2"><div class="stack"><div class="card"><h3>Organisation</h3><div class="fgrid">'+
    '<label class="fld full"><span>Name shown on receipts and screens</span><input id="s_org" value="'+esc(st.org)+'"></label>'+
@@ -718,8 +721,10 @@ function renderSettings(el){
 }
 
 /* ================= shell ================= */
+function allowed(n){return !n.roles||!user||n.roles.includes(user.role);}
+function allNavDefs(){return [{id:'dashboard',label:'Overview',icon:'home'}].concat(C.nav,[{id:'sms',label:'Messages',icon:'msg'},{id:'settings',label:'Settings',icon:'gear'}]);}
 function navItems(){
-  return [{id:'dashboard',label:'Overview',icon:'home'}].concat(C.nav,[{gap:1},{id:'sms',label:'Messages',icon:'msg'},{id:'settings',label:'Settings',icon:'gear'}]);
+  return [{id:'dashboard',label:'Overview',icon:'home'}].concat(C.nav,[{gap:1},{id:'sms',label:'Messages',icon:'msg'},{id:'settings',label:'Settings',icon:'gear'}]).filter(n=>!(window.NTC&&NTC.on()&&n.id==='sms')).filter(allowed);
 }
 function titleOf(id){const n=navItems().find(x=>x.id===id);return n?n.label:'';}
 function chromeSide(){
@@ -727,16 +732,18 @@ function chromeSide(){
   s.innerHTML='<div class="brand"><div class="mono">'+esc(initials(S.settings.org))+'</div><div><b>'+esc(S.settings.org)+'</b><small>'+esc(C.product)+'</small><span class="nt-by"><svg class="nt-logo" viewBox="0 0 64 64" aria-hidden="true" focusable="false"><g fill="none" stroke="#D9A833" stroke-width="6.2" stroke-linecap="round" stroke-linejoin="round"><path d="M32 32C32 21 24 15 18 20C12 25 15 34 24 34C29 34 32 31 32 32C32 40 40 47 46 43"/><path d="M32 32C32 21 40 15 46 20C52 25 49 34 40 34C36.4 34 33.6 32.6 32.4 30.8M30.2 33.6C27 39 20 45 18 43"/></g></svg><span>by <b>NYANSATEK</b></span></span></div></div><nav class="nav" aria-label="Main">'+
    navItems().map(n=>n.gap?'<div class="gap"></div>':'<button type="button" data-nav="'+n.id+'" class="'+(n.id===cur?'on':'')+'">'+K.icon(n.icon)+'<span>'+esc(n.label)+'</span></button>').join('')+'</nav>'+
    '<div class="foot"><div><b>'+esc(user?user.name:'')+'</b><span>'+esc(user?user.role:'')+'</span></div><button type="button" data-act="logout">Sign out</button></div>';
-  s.onclick=e=>{const b=e.target.closest('[data-nav]');if(b){go(b.dataset.nav);return;}if(e.target.closest('[data-act="logout"]')){sessionStorage.removeItem(KEY()+'_u');user=null;showLogin();}};
+  s.onclick=e=>{const b=e.target.closest('[data-nav]');if(b){go(b.dataset.nav);return;}if(e.target.closest('[data-act="logout"]')){if(window.NTC&&NTC.on()){NTC.signOut();return;}sessionStorage.removeItem(KEY()+'_u');user=null;showLogin();}};
 }
 function chromeTop(){
   const t=document.getElementById('top');if(!t)return;
   const q=K.T('sms').filter(m=>m.status==='queued').length;
   t.innerHTML='<h1>'+esc(titleOf(cur))+'</h1><div class="r"><button type="button" class="net'+(S.online?' on':'')+'" data-act="net" title="Demo switch \u2014 simulates the internet connection"><span class="dot"></span>'+(S.online?'Online \u2014 sending SMS':'Working offline')+'</button><span class="chip">SMS credits <b>'+S.sms.balance+'</b>'+(q?'<i>'+q+' waiting</i>':'')+'</span></div>';
   t.onclick=e=>{if(e.target.closest('[data-act="net"]'))setOnline(!S.online);};
+  if(window.NTC&&NTC.on())NTC.top(t);
 }
 function chromeAll(){chromeSide();chromeTop();}
 function go(id){
+  const nd=allNavDefs().find(n=>n.id===id);if(nd&&!allowed(nd))id='dashboard';
   cur=id;chromeAll();
   const el=document.getElementById('view');
   el.onclick=el.onchange=el.oninput=null;
@@ -764,6 +771,7 @@ K.start=cfg=>{
   r.setProperty('--accent-soft',hex2rgba(C.accent,.18));r.setProperty('--ink-soft',hex2rgba(C.ink,.1));
   document.title=C.name+' \u2014 '+C.product;
   const st=document.createElement('style');st.textContent=RCPT_CSS;document.head.appendChild(st);
+  if(window.NTC&&NTC.boot({C,K,getS:()=>S,setS:v=>{S=v;},setUser:u=>{user=u;},enter,go,cur:()=>cur,chromeAll,navDefs:allNavDefs}))return;
   load();
   let u=null;try{u=JSON.parse(sessionStorage.getItem(KEY()+'_u'));}catch(e){}
   if(u){user=u;enter();}else showLogin();
@@ -785,11 +793,13 @@ const ticketReceipt=k=>{const t=tripOf(k.tripId),r=t?routeOf(t.routeId):{from:''
   return{title:'Passenger ticket',meta:[['Ticket',k.ref],['Passenger',k.passenger],['Route',rLabel(r)],['Departs',t?fmtDay(t.date)+' '+t.time:''],['Vehicle',v.reg],['Seat',String(k.seat)]],totals:[['Fare',money(k.fare),1],['Paid by',k.method]],foot:'Be at the station 30 minutes early. Safe travels!'};};
 
 const APP_CONFIG={
+ cloudSeed(K){return {};},
+ cloudTagline:'Seat booking, tickets, trips and passenger manifests at the station. Saved online and on your device, so ticketing keeps working without internet.',
  id:'transport',version:1,name:'SwiftLine Transport',product:'Transport Operator Manager',sender:'SWIFTLINE',phone:'0322 000 888',
  ink:'#11222b',accent:'#f0bf2b',accentInk:'#241a00',smsBalance:702,
  tagline:'Seat booking, tickets, trips and passenger manifests \u2014 at the station, without depending on the internet.',
  users:[{name:'Kweku Baidoo',role:'Station manager'},{name:'Ama Serwaa',role:'Ticket clerk'}],
- nav:[{id:'book',label:'Book a seat',icon:'ticket'},{id:'trips',label:'Trips',icon:'bus'},{id:'tickets',label:'Tickets',icon:'rcpt'},{id:'routes',label:'Routes',icon:'flag'},{id:'vehicles',label:'Vehicles',icon:'box'}],
+ nav:[{id:'book',label:'Book a seat',icon:'ticket'},{id:'trips',label:'Trips',icon:'bus'},{id:'tickets',label:'Tickets',icon:'rcpt'},{id:'routes',label:'Routes',icon:'flag',roles:['Station manager']},{id:'vehicles',label:'Vehicles',icon:'box',roles:['Station manager']}],
 
  seed(K){
   const r=K.rng(63),t=today();
@@ -833,13 +843,14 @@ const APP_CONFIG={
    };
    draw();
    K.bind(el,{trip:id=>{st.trip=id;draw();},
-    seat:id=>{const tr=tripOf(st.trip),r=routeOf(tr.routeId);
+    seat:id=>((window.NTC&&NTC.on())?NTC.refresh():Promise.resolve()).then(()=>{const tr=tripOf(st.trip),r=routeOf(tr.routeId);
+     if(soldTickets(tr.id).some(x=>x.seat===+id)){K.toast('Seat '+id+' has just been sold by another clerk','bad');draw();return;}
      K.formModal({title:'Seat '+id+' \u2014 '+rLabel(r),saveLabel:'Issue ticket',fields:[{k:'passenger',l:'Passenger name',req:1,w:'full'},{k:'phone',l:'Phone (ticket sent by SMS)',t:'tel'},{k:'method',l:'Paid by',t:'select',opts:['Cash','Mobile Money','Card'],blank:false}],
       foot:'<div class="totalrow"><span>Fare</span><span>'+money(r.fare)+'</span></div>',
       onSave:v=>{if(soldTickets(tr.id).some(x=>x.seat===+id)){K.toast('That seat was just sold','bad');draw();return false;}
-       const k=add('tickets',{ref:K.code('TK-','tickets','ref'),tripId:tr.id,seat:+id,passenger:v.passenger,phone:v.phone,fare:r.fare,method:v.method,date:today(),status:'valid'});
+       const k=add('tickets',{ref:K.code('TK-','tickets','ref'),tripId:tr.id,seat:+id,passenger:v.passenger,phone:v.phone,fare:r.fare,method:v.method,date:today(),status:'valid',by:(K.user()||{}).name||''});
        if(v.phone)K.sms(v.phone,K.S.settings.org+': Ticket '+k.ref+'. '+rLabel(r)+', '+fmtDay(tr.date)+' '+tr.time+', seat '+id+'. Have a safe trip.','Ticket',v.passenger);
-       K.log('Ticket '+k.ref+' \u2014 seat '+id+', '+rLabel(r));draw();K.showReceipt(ticketReceipt(k));}});}});
+       K.log('Ticket '+k.ref+' \u2014 seat '+id+', '+rLabel(r));draw();K.showReceipt(ticketReceipt(k));}});})});
   },
 
   trips(el){
@@ -856,8 +867,10 @@ const APP_CONFIG={
   tickets(el){
    K.crud(el,{table:'tickets',noun:'ticket',noAdd:true,noEdit:true,noDelete:true,search:['ref','passenger','phone'],searchPh:'Search tickets\u2026',range:{key:'date',def:'week'},sort:(a,b)=>b.date.localeCompare(a.date)||b.ref.localeCompare(a.ref),
     chips:[{l:'All'},{l:'Valid',fn:k=>k.status==='valid'},{l:'Refunded',fn:k=>k.status==='refunded'}],
-    cols:[{l:'Ticket',f:k=>'<b>'+esc(k.ref)+'</b><span class="sub2">'+fmtDate(k.date)+'</span>'},{l:'Passenger',f:k=>esc(k.passenger)+'<span class="sub2">'+esc(k.phone||'')+'</span>'},{l:'Trip',f:k=>{const t=tripOf(k.tripId);return t?esc(tLabel(t)):'';}},{l:'Seat',cls:'num',k:'seat'},{l:'Fare',cls:'num',f:k=>money(k.fare)},{l:'Status',f:k=>badge(k.status==='valid'?'Valid':'Refunded',k.status==='valid'?'ok':'bad')}],
-    summary:rows=>K.strip([['Sold',money(sum(rows.filter(k=>k.status==='valid'),k=>k.fare))],['Tickets',rows.filter(k=>k.status==='valid').length],['Refunded',rows.filter(k=>k.status==='refunded').length]]),
+    cols:[{l:'Ticket',f:k=>'<b>'+esc(k.ref)+'</b><span class="sub2">'+fmtDate(k.date)+'</span>'},{l:'Passenger',f:k=>esc(k.passenger)+'<span class="sub2">'+esc(k.phone||'')+'</span>'},{l:'Trip',f:k=>{const t=tripOf(k.tripId);return t?esc(tLabel(t)):'';}},{l:'Seat',cls:'num',k:'seat'},{l:'Fare',cls:'num',f:k=>money(k.fare)+'<span class="sub2">'+esc(k.method||'')+'</span>'},{l:'Sold by',f:k=>esc(k.by||'\u2014')},{l:'Status',f:k=>badge(k.status==='valid'?'Valid':'Refunded',k.status==='valid'?'ok':'bad')}],
+    summary:rows=>{const v=rows.filter(k=>k.status==='valid'),by={};v.forEach(k=>{const n=k.by||'Unknown';by[n]=(by[n]||0)+k.fare;});
+     return K.strip([['Sold',money(sum(v,k=>k.fare))],['Tickets',v.length],['Cash',money(sum(v.filter(k=>k.method==='Cash'),k=>k.fare))],['Mobile Money',money(sum(v.filter(k=>k.method==='Mobile Money'),k=>k.fare))],['Refunded',rows.filter(k=>k.status==='refunded').length]])+
+      (Object.keys(by).length>1?K.strip(Object.keys(by).sort().map(n=>[n,money(by[n])])):'');},
     actions:[{a:'p',l:'Print',fn:k=>K.showReceipt(ticketReceipt(k))},{a:'x',l:'Refund',cls:'bad',show:k=>k.status==='valid'&&(tripOf(k.tripId)||{}).status==='scheduled',fn:(k,paint)=>K.confirm('Refund ticket '+k.ref+' ('+money(k.fare)+')? The seat becomes free again.','Refund',()=>{k.status='refunded';K.save();K.log('Refunded '+k.ref);paint();K.toast('Ticket refunded','ok');},'bad')}]});
   },
 
