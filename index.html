@@ -4,6 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>SwiftLine Transport</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
 <style>
 :root{--ink:#17264a;--ink-soft:rgba(23,38,74,.1);--accent:#d1a03a;--accent-soft:rgba(209,160,58,.16);--accent-ink:#1a1405;
 --paper:#f3f4f7;--card:#fff;--line:#e2e6ec;--text:#1b2433;--muted:#667487;
@@ -273,6 +276,7 @@ img,svg,canvas,video{max-width:100%}
  .nav button{min-height:40px}
  input,select,textarea{min-height:40px;font-size:16px}
 }
+.mono.nt-knot{background:rgba(0,0,0,.28);border:1px solid rgba(217,168,51,.35)}
 </style>
 </head>
 <body>
@@ -729,7 +733,7 @@ function navItems(){
 function titleOf(id){const n=navItems().find(x=>x.id===id);return n?n.label:'';}
 function chromeSide(){
   const s=document.getElementById('side');
-  s.innerHTML='<div class="brand"><div class="mono">'+esc(initials(S.settings.org))+'</div><div><b>'+esc(S.settings.org)+'</b><small>'+esc(C.product)+'</small><span class="nt-by"><svg class="nt-logo" viewBox="0 0 64 64" aria-hidden="true" focusable="false"><g fill="none" stroke="#D9A833" stroke-width="6.2" stroke-linecap="round" stroke-linejoin="round"><path d="M32 32C32 21 24 15 18 20C12 25 15 34 24 34C29 34 32 31 32 32C32 40 40 47 46 43"/><path d="M32 32C32 21 40 15 46 20C52 25 49 34 40 34C36.4 34 33.6 32.6 32.4 30.8M30.2 33.6C27 39 20 45 18 43"/></g></svg><span>by <b>NYANSATEK</b></span></span></div></div><nav class="nav" aria-label="Main">'+
+  s.innerHTML='<div class="brand"><div class="mono nt-knot"><svg viewBox="0 0 64 64" aria-hidden="true" focusable="false" style="width:74%;height:74%"><g fill="none" stroke="#D9A833" stroke-width="6.2" stroke-linecap="round" stroke-linejoin="round"><path d="M32 32C32 21 24 15 18 20C12 25 15 34 24 34C29 34 32 31 32 32C32 40 40 47 46 43"/><path d="M32 32C32 21 40 15 46 20C52 25 49 34 40 34C36.4 34 33.6 32.6 32.4 30.8M30.2 33.6C27 39 20 45 18 43"/></g></svg></div><div><b>'+esc(S.settings.org)+'</b><small>'+esc(C.product)+'</small><span class="nt-by"><svg class="nt-logo" viewBox="0 0 64 64" aria-hidden="true" focusable="false"><g fill="none" stroke="#D9A833" stroke-width="6.2" stroke-linecap="round" stroke-linejoin="round"><path d="M32 32C32 21 24 15 18 20C12 25 15 34 24 34C29 34 32 31 32 32C32 40 40 47 46 43"/><path d="M32 32C32 21 40 15 46 20C52 25 49 34 40 34C36.4 34 33.6 32.6 32.4 30.8M30.2 33.6C27 39 20 45 18 43"/></g></svg><span>by <b>NYANSATEK</b></span></span></div></div><nav class="nav" aria-label="Main">'+
    navItems().map(n=>n.gap?'<div class="gap"></div>':'<button type="button" data-nav="'+n.id+'" class="'+(n.id===cur?'on':'')+'">'+K.icon(n.icon)+'<span>'+esc(n.label)+'</span></button>').join('')+'</nav>'+
    '<div class="foot"><div><b>'+esc(user?user.name:'')+'</b><span>'+esc(user?user.role:'')+'</span></div><button type="button" data-act="logout">Sign out</button></div>';
   s.onclick=e=>{const b=e.target.closest('[data-nav]');if(b){go(b.dataset.nav);return;}if(e.target.closest('[data-act="logout"]')){if(window.NTC&&NTC.on()){NTC.signOut();return;}sessionStorage.removeItem(KEY()+'_u');user=null;showLogin();}};
@@ -756,7 +760,7 @@ function go(id){
 function showLogin(){
   document.getElementById('app').hidden=true;
   const l=document.getElementById('login');l.hidden=false;
-  l.innerHTML='<div class="login-l"><div><div class="mono">'+esc(initials(S.settings.org))+'</div><h1>'+esc(S.settings.org)+'</h1><p class="tag">'+esc(C.tagline)+'</p><p class="nt-line"><svg class="nt-logo" viewBox="0 0 64 64" aria-hidden="true" focusable="false"><g fill="none" stroke="#D9A833" stroke-width="6.2" stroke-linecap="round" stroke-linejoin="round"><path d="M32 32C32 21 24 15 18 20C12 25 15 34 24 34C29 34 32 31 32 32C32 40 40 47 46 43"/><path d="M32 32C32 21 40 15 46 20C52 25 49 34 40 34C36.4 34 33.6 32.6 32.4 30.8M30.2 33.6C27 39 20 45 18 43"/></g></svg><span>'+esc(C.product)+' by <b>NYANSATEK</b></span></p></div><ul><li><i></i>Runs on this computer \u2014 no internet needed for daily work</li><li><i></i>Your records stay in your own premises</li><li><i></i>Internet is used only when you send SMS</li></ul></div>'+
+  l.innerHTML='<div class="login-l"><div><div class="mono nt-knot"><svg viewBox="0 0 64 64" aria-hidden="true" focusable="false" style="width:74%;height:74%"><g fill="none" stroke="#D9A833" stroke-width="6.2" stroke-linecap="round" stroke-linejoin="round"><path d="M32 32C32 21 24 15 18 20C12 25 15 34 24 34C29 34 32 31 32 32C32 40 40 47 46 43"/><path d="M32 32C32 21 40 15 46 20C52 25 49 34 40 34C36.4 34 33.6 32.6 32.4 30.8M30.2 33.6C27 39 20 45 18 43"/></g></svg></div><h1>'+esc(S.settings.org)+'</h1><p class="tag">'+esc(C.tagline)+'</p><p class="nt-line"><svg class="nt-logo" viewBox="0 0 64 64" aria-hidden="true" focusable="false"><g fill="none" stroke="#D9A833" stroke-width="6.2" stroke-linecap="round" stroke-linejoin="round"><path d="M32 32C32 21 24 15 18 20C12 25 15 34 24 34C29 34 32 31 32 32C32 40 40 47 46 43"/><path d="M32 32C32 21 40 15 46 20C52 25 49 34 40 34C36.4 34 33.6 32.6 32.4 30.8M30.2 33.6C27 39 20 45 18 43"/></g></svg><span>'+esc(C.product)+' by <b>NYANSATEK</b></span></p></div><ul><li><i></i>Runs on this computer \u2014 no internet needed for daily work</li><li><i></i>Your records stay in your own premises</li><li><i></i>Internet is used only when you send SMS</li></ul></div>'+
    '<div class="login-r"><form class="login-card" id="lf"><h2>Sign in</h2><p class="sub">Choose who is using the system.</p><label class="fld" style="margin-bottom:12px"><span>User</span><select id="lu">'+C.users.map((u,i)=>'<option value="'+i+'">'+esc(u.name)+' \u2014 '+esc(u.role)+'</option>').join('')+'</select></label><label class="fld"><span>Password</span><input type="password" value="demo1234" autocomplete="off"></label><button class="btn pri" type="submit">Sign in</button><p class="demo">Sample edition: the password is filled in for you.</p></form></div>';
   document.getElementById('lf').onsubmit=e=>{e.preventDefault();user=C.users[+document.getElementById('lu').value];try{sessionStorage.setItem(KEY()+'_u',JSON.stringify(user));}catch(x){}enter();};
 }

@@ -77,7 +77,7 @@
     document.getElementById('app').hidden = true;
     const l = document.getElementById('login'); l.hidden = false;
     const points = (C.cloudPoints || ['Your data is kept safely online and on this device', 'Works without internet and catches up when you reconnect', 'Every staff member gets their own login']);
-    l.innerHTML = '<div class="login-l"><div><div class="mono">' + esc((C.product || 'N').replace(/[^A-Za-z ]/g, '').split(/\s+/).filter(Boolean).slice(0, 2).map(w => w[0]).join('').toUpperCase()) + '</div>' +
+    l.innerHTML = '<div class="login-l"><div><div class="mono nt-knot" style="background:rgba(0,0,0,.28);border:1px solid rgba(217,168,51,.35)">' + logo.replace('width:22px;height:22px;vertical-align:-5px;margin-right:6px', 'width:74%;height:74%') + '</div>' +
       '<h1>' + esc(C.product) + '</h1><p class="tag">' + esc(C.cloudTagline || C.tagline || '') + '</p></div>' +
       '<ul>' + points.map(p => '<li><i></i><span>' + esc(p) + '</span></li>').join('') + '</ul>' +
       '<p class="nt-line" style="margin-top:22px;color:rgba(238,241,248,.75)">' + logo + 'by NYANSATEK</p></div>' +
