@@ -216,13 +216,16 @@
     return { v: C.version, seq: 1000, online: true, sms: { balance: 0 }, t: {},
       settings: Object.assign({ org: org.name, sender: C.sender || '', phone: '', location: '' }, C.cloudSettings || {}) };
   }
-  // a brand-new business: start with the app's starter data (no sample records)
+  // a brand-new business: start with the app's starter data (no sample records).
+  // A demo business (for training) starts with the full sample business instead.
   function seedNew() {
     const S = A.getS();
     S.settings.org = org.name;
-    S.t = C.cloudSeed ? (C.cloudSeed(K) || {}) : {};
+    S.t = org.is_demo ? (C.seed(K) || {}) : (C.cloudSeed ? (C.cloudSeed(K) || {}) : {});
+    (S.t.sms = []);
     NTC.changed(true);
   }
+  const isDemoLogin = () => /\.demo$/i.test(String((authUser && authUser.email) || ''));
   function enterApp() {
     A.enter();
     clearInterval(pollTimer);
@@ -396,9 +399,11 @@
     else if (n || flushing) { txt = 'Saving\u2026'; }
     el.className = 'net ' + cls; el.querySelector('.t').textContent = txt;
   }
+  function chip_demo(t) { const r = t.querySelector('.r'); if (r && !r.querySelector('.nt-demo')) r.insertAdjacentHTML('afterbegin', '<span class="badge b-warn nt-demo" title="A shared demo business for training">DEMO</span>'); }
   NTC.top = t => {
     const net = t.querySelector('.net');
     const chip = '<button type="button" class="net" id="ntsync" title="Your changes are saved online automatically"><span class="dot"></span><span class="t"></span></button>';
+    if (org && org.is_demo) chip_demo(t);
     if (net) net.outerHTML = chip; else t.querySelector('.r') && t.querySelector('.r').insertAdjacentHTML('afterbegin', chip);
     const r = t.querySelector('.r');   // the demo's SMS credit counter does not apply here
     if (r) [...r.children].forEach(c => { if (c.id !== 'ntsync' && /SMS/i.test(c.textContent)) c.remove(); });
@@ -421,18 +426,22 @@
       (me.isOwner ? '<div class="card"><div class="card-h"><span>Users</span><button class="btn sm pri" id="ntadd">Add user</button></div><div id="ntusers">' + K.empty('Loading users\u2026') + '</div></div>' : '') +
       '</div><div class="stack">' +
       '<div class="card"><h3>Your plan</h3><p>' + esc(C.product) + ' \u00B7 ' + esc(plan.label) + ' \u00B7 ' + ghs(planPrice()) + ' per ' + plan.per + '</p><p style="margin-top:6px">' + planLine + '</p>' +
+      (org.is_demo ? '<p class="small muted" style="margin-top:8px">This is a demo business for training. It never needs renewing.</p>' : '') +
       (me.isOwner && org.paid_through_date ? '<div style="margin-top:12px"><button class="btn pri" id="ntrenew">Renew now \u00B7 ' + ghs(planPrice()) + '</button></div><p class="small muted" style="margin-top:8px">Paying early adds a full ' + plan.per + ' to your current date.</p>' : '') + '</div>' +
       '<div class="card"><h3>Your account</h3>' + K.table([{ l: '', k: 'a' }, { l: '', f: r => r.b }], [
         { a: 'Signed in as', b: esc(me.name) }, { a: 'Role', b: esc(me.isOwner ? 'Owner' : me.role) },
         { a: 'Login', b: esc(String(me.email || '').endsWith(STAFF_DOMAIN(CFG.app)) ? me.email.split('@')[0] : me.email) }]).replace(/<thead>.*?<\/thead>/, '') +
-      '<div class="bar" style="margin-top:12px;display:flex;gap:8px;flex-wrap:wrap"><button class="btn" id="ntpw">Change my password</button>' + (orgs.length > 1 ? '<button class="btn" id="ntswitch">Switch business</button>' : '') + '</div></div>' +
+      '<div class="bar" style="margin-top:12px;display:flex;gap:8px;flex-wrap:wrap">' + (isDemoLogin() ? '<span class="small muted">Demo logins are shared, so their password cannot be changed here.</span>' : '<button class="btn" id="ntpw">Change my password</button>') + (orgs.length > 1 ? '<button class="btn" id="ntswitch">Switch business</button>' : '') + '</div></div>' +
+      (org.is_demo && me.isOwner ? '<div class="card"><h3>Demo business</h3><p class="muted" style="margin-bottom:12px">Shared by everyone training on this app. Before a session, put back the original sample business.</p><button class="btn bad" id="ntreset">Reset demo data</button></div>' : '') +
       '<div class="card"><h3>Your data</h3><p class="muted" style="margin-bottom:12px">Saved online automatically, and kept on this device so you can work without internet. Download a copy whenever you like.</p><button class="btn" id="ntbackup">Download a copy</button></div>' +
       (K.installApp ? '<div class="card"><h3>Install on this device</h3><p class="muted" style="margin-bottom:12px">Add an icon so ' + esc(C.product) + ' opens like a regular app.</p><button class="btn" id="ntinstall">Add to desktop</button></div>' : '') +
       '</div></div>';
     const $ = s => el.querySelector(s);
     if ($('#ntsave')) $('#ntsave').onclick = () => { st.org = $('#s_org').value.trim() || org.name; st.phone = $('#s_phone').value.trim(); st.location = $('#s_loc').value.trim(); K.save(); A.chromeAll(); K.toast('Saved', 'ok'); };
     if ($('#ntrenew')) $('#ntrenew').onclick = renewPlan;
-    $('#ntpw').onclick = changeMyPassword;
+    if ($('#ntpw')) $('#ntpw').onclick = changeMyPassword;
+    if ($('#ntreset')) $('#ntreset').onclick = () => K.confirm('Put back the original sample business? Everything entered in this demo by anyone will be replaced.', 'Reset demo data', () => {
+      const S2 = A.getS(); S2.t = C.seed(K) || {}; S2.t.sms = []; S2.settings.org = org.name; NTC.changed(true); A.chromeAll(); A.go('dashboard'); K.toast('Demo data reset', 'ok'); }, 'bad');
     if ($('#ntswitch')) $('#ntswitch').onclick = () => { diffNow(); afterSignIn(authUser, true); };
     $('#ntbackup').onclick = () => { const b = new Blob([JSON.stringify({ app: CFG.app, org: org.name, at: new Date().toISOString(), data: S }, null, 1)], { type: 'application/json' }); const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = CFG.app + '-' + new Date().toISOString().slice(0, 10) + '.json'; document.body.appendChild(a); a.click(); a.remove(); };
     if ($('#ntinstall')) $('#ntinstall').onclick = () => K.installApp();
