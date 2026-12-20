@@ -1,0 +1,146 @@
+[
+ {
+  "id": "transport-manager",
+  "app": "NYANSATEK Transport",
+  "user": "Station Managers & Owners",
+  "helpLine": "Routes and vehicles · Trips · Seats and tickets · Manifests · Cash-up",
+  "sections": [
+   {
+    "title": "Signing in",
+    "steps": [
+     {
+      "label": "Sign in with your email and the password we sent you"
+     },
+     {
+      "label": "Choose your own password the first time"
+     },
+     {
+      "label": "Forgot it? Tap Forgot password"
+     }
+    ]
+   },
+   {
+    "title": "Routes, vehicles and trips",
+    "steps": [
+     {
+      "label": "Routes → Add route: from, to, fare"
+     },
+     {
+      "label": "Vehicles → Add vehicle: registration and seats"
+     },
+     {
+      "label": "Trips → Schedule trip"
+     }
+    ]
+   },
+   {
+    "title": "Selling a seat",
+    "steps": [
+     {
+      "label": "Book a seat: choose the trip"
+     },
+     {
+      "label": "Tap a free seat on the seat map"
+     },
+     {
+      "label": "Passenger, phone, payment → Issue ticket"
+     },
+     {
+      "label": "A seat can never be sold twice"
+     }
+    ]
+   },
+   {
+    "title": "Trips, manifests and tickets",
+    "steps": [
+     {
+      "label": "Trips: Dispatch, and print the manifest"
+     },
+     {
+      "label": "Tickets: refunds, and takings by clerk"
+     }
+    ]
+   },
+   {
+    "title": "Staff logins and your plan",
+    "steps": [
+     {
+      "label": "Settings → Users → Add user"
+     },
+     {
+      "label": "Each role sees only its own screens"
+     },
+     {
+      "label": "Someone leaves? Edit → switch them off"
+     },
+     {
+      "label": "Your plan: renew from Settings"
+     }
+    ]
+   },
+   {
+    "title": "No internet? Keep working",
+    "steps": [
+     {
+      "label": "Offline: keep working, it catches up later"
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "id": "transport-clerk",
+  "app": "NYANSATEK Transport",
+  "user": "Ticket Clerks",
+  "helpLine": "Choose trip · Seat map · Issue ticket · Manifest and refunds",
+  "sections": [
+   {
+    "title": "Signing in",
+    "steps": [
+     {
+      "label": "Sign in with the username the owner gave you"
+     },
+     {
+      "label": "Choose your own password the first time"
+     }
+    ]
+   },
+   {
+    "title": "Selling a seat",
+    "steps": [
+     {
+      "label": "Book a seat: choose the trip"
+     },
+     {
+      "label": "Tap a free seat on the seat map"
+     },
+     {
+      "label": "Passenger, phone, payment → Issue ticket"
+     },
+     {
+      "label": "A seat can never be sold twice"
+     }
+    ]
+   },
+   {
+    "title": "Trips, manifests and tickets",
+    "steps": [
+     {
+      "label": "Trips: Dispatch, and print the manifest"
+     },
+     {
+      "label": "Tickets: refunds, and takings by clerk"
+     }
+    ]
+   },
+   {
+    "title": "No internet? Keep working",
+    "steps": [
+     {
+      "label": "Offline: keep working, it catches up later"
+     }
+    ]
+   }
+  ]
+ }
+]

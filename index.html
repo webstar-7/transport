@@ -796,6 +796,27 @@ const stTone={scheduled:'info',departed:'ok',arrived:'mute',cancelled:'bad'};
 const ticketReceipt=k=>{const t=tripOf(k.tripId),r=t?routeOf(t.routeId):{from:'',to:''},v=t?vehOf(t.vehicleId):{reg:''};
   return{title:'Passenger ticket',meta:[['Ticket',k.ref],['Passenger',k.passenger],['Route',rLabel(r)],['Departs',t?fmtDay(t.date)+' '+t.time:''],['Vehicle',v.reg],['Seat',String(k.seat)]],totals:[['Fare',money(k.fare),1],['Paid by',k.method]],foot:'Be at the station 30 minutes early. Safe travels!'};};
 
+
+// How to use: the narrated video for the signed-in person's role, the other roles' videos, and the written steps
+const NT_GUIDE_ROLES={"Ticket clerk": "transport-clerk"},NT_GUIDE_DEFAULT='transport-manager';
+function ntHowto(el){
+  const e=K.esc;
+  el.innerHTML=K.empty('Loading the guides\u2026');
+  fetch('assets/guides/guides.json').then(r=>r.json()).then(G=>{
+   const u=K.user()||{};const mine=(u.isOwner?null:NT_GUIDE_ROLES[u.role])||NT_GUIDE_DEFAULT;
+   let cur=mine;
+   const draw=()=>{
+    const g=G.find(x=>x.id===cur)||G[0];
+    el.innerHTML='<div class="card" style="padding:14px"><video controls playsinline preload="none" poster="assets/guides/'+g.id+'.jpg" style="width:100%;border-radius:10px;background:#000;aspect-ratio:16/9;display:block" aria-label="Video guide: '+e(g.app)+' for '+e(g.user)+'"><source src="assets/guides/'+g.id+'.mp4" type="video/mp4"></video>'+
+     '<div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-top:12px"><div><b>'+e(g.app)+' \u2014 for '+e(g.user)+'</b><div class="small muted">'+e(g.helpLine||'')+'</div></div>'+
+     (G.length>1?'<div class="chips">'+G.map(x=>'<button type="button" class="'+(x.id===cur?'on':'')+'" data-g="'+x.id+'">'+e(x.user)+'</button>').join('')+'</div>':'')+'</div></div>'+
+     '<div class="grid2" style="margin-top:14px">'+g.sections.map(s=>'<div class="card"><h3>'+e(s.title)+'</h3><ol style="margin:6px 0 0 18px;line-height:1.6">'+s.steps.map(st=>'<li>'+e(st.label)+'</li>').join('')+'</ol>'+(s.tip?'<p class="small muted" style="margin-top:8px">'+e(s.tip.label)+'</p>':'')+'</div>').join('')+'</div>';
+    el.querySelectorAll('[data-g]').forEach(b=>{b.onclick=()=>{cur=b.dataset.g;draw();window.scrollTo(0,0);};});
+   };
+   draw();
+  }).catch(()=>{el.innerHTML=K.empty('The guides need the internet the first time','Connect and open How to use again.');});
+}
+
 const APP_CONFIG={
  cloudSeed(K){return {};},
  cloudTagline:'Seat booking, tickets, trips and passenger manifests at the station. Saved online and on your device, so ticketing keeps working without internet.',
@@ -803,7 +824,7 @@ const APP_CONFIG={
  ink:'#11222b',accent:'#f0bf2b',accentInk:'#241a00',smsBalance:702,
  tagline:'Seat booking, tickets, trips and passenger manifests \u2014 at the station, without depending on the internet.',
  users:[{name:'Kweku Baidoo',role:'Station manager'},{name:'Ama Serwaa',role:'Ticket clerk'}],
- nav:[{id:'book',label:'Book a seat',icon:'ticket'},{id:'trips',label:'Trips',icon:'bus'},{id:'tickets',label:'Tickets',icon:'rcpt'},{id:'routes',label:'Routes',icon:'flag',roles:['Station manager']},{id:'vehicles',label:'Vehicles',icon:'box',roles:['Station manager']}],
+ nav:[{id:'book',label:'Book a seat',icon:'ticket'},{id:'trips',label:'Trips',icon:'bus'},{id:'tickets',label:'Tickets',icon:'rcpt'},{id:'routes',label:'Routes',icon:'flag',roles:['Station manager']},{id:'vehicles',label:'Vehicles',icon:'box',roles:['Station manager']},{id:'howto',label:'How to use',icon:'book'}],
 
  seed(K){
   const r=K.rng(63),t=today();
@@ -828,6 +849,7 @@ const APP_CONFIG={
  },
 
  views:{
+  howto(el){ntHowto(el);},
   book(el){
    const upcoming=()=>T('trips').filter(x=>x.date>=today()&&x.status==='scheduled').sort((a,b)=>(a.date+a.time).localeCompare(b.date+b.time));
    const st={trip:(upcoming()[0]||{}).id};
