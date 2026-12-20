@@ -47,7 +47,8 @@
     clinic: [['Reminder', 'Appointment reminders', 'Sent when you tap Remind on an appointment, or remind everyone booked for tomorrow.']],
     gym: [['Renewal', 'Renewal confirmations', 'Sent to the member when a membership is paid for or renewed.']],
     church: [['Receipt', 'Giving receipts', 'Sent to the member when their tithe, offering, dues or pledge payment is recorded.']],
-    transport: [['Ticket', 'Tickets', 'Sent to the passenger when a seat is sold and a phone number is entered.']]
+    transport: [['Ticket', 'Tickets', 'Sent to the passenger when a seat is sold and a phone number is entered.']],
+    diagnostics: [['Results', 'Results-ready notices', 'Sent to the patient (and, if you tick it, the referring doctor) when results are released. They never contain the results.']]
   };
   let smsBusy = false, smsTimer = null, smsStatus = null;
   NTC.smsOn = () => !!(CFG && AUTO_TEXTS[CFG.app]);
@@ -533,7 +534,8 @@
   /* ---------------- SMS settings: allowance, automatic texts, sender name ---------------- */
   const SMS_WHO = { hotel: ['guests', 'booking confirmations and check-in and check-out notices'], pharmacy: ['customers', 'sale receipts and refill reminders'],
     clinic: ['patients', 'appointment reminders and follow-up notices'], gym: ['members', 'membership renewals and expiry reminders'],
-    church: ['members', 'giving receipts and service and event notices'], transport: ['passengers', 'tickets and trip notices'] };
+    church: ['members', 'giving receipts and service and event notices'], transport: ['passengers', 'tickets and trip notices'],
+    diagnostics: ['patients and referring doctors', 'results-ready notices'] };
   async function paintSms(el) {
     const box = el.querySelector('#ntsms'); if (!box) return;
     const S0 = await loadSmsStatus();
