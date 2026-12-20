@@ -82,6 +82,7 @@
       '<ul>' + points.map(p => '<li><i></i><span>' + esc(p) + '</span></li>').join('') + '</ul>' +
       '<p class="nt-line" style="margin-top:22px;color:rgba(238,241,248,.75)">' + logo + 'by NYANSATEK</p></div>' +
       '<div class="login-r"><div class="login-card">' + cardHtml + '</div></div>';
+    if (window.ntMountReel) window.ntMountReel();
     return l;
   }
   const errBox = '<div id="nterr" class="small" style="display:none;color:var(--bad);background:var(--bad-bg);padding:9px 12px;border-radius:8px;margin:12px 0"></div>';
