@@ -281,6 +281,20 @@ img,svg,canvas,video{max-width:100%}
  input,select,textarea{min-height:40px;font-size:16px}
 }
 .mono.nt-knot{background:rgba(0,0,0,.28);border:1px solid rgba(217,168,51,.35)}
+details.gd{background:var(--card,#fff);border:1px solid var(--line);border-radius:14px;margin-bottom:8px;scroll-margin-top:80px}
+details.gd>summary{cursor:pointer;list-style:none;padding:14px 16px;font-weight:700;font-size:15px;display:flex;align-items:center;gap:10px}
+details.gd>summary::-webkit-details-marker{display:none}
+details.gd>summary::before{content:"";width:8px;height:8px;border-right:2px solid var(--accent);border-bottom:2px solid var(--accent);transform:rotate(-45deg);transition:transform .15s;flex:none}
+details.gd[open]>summary::before{transform:rotate(45deg)}
+.gd-b{padding:0 18px 16px 36px;line-height:1.6}.gd-b p{margin:0 0 8px}.gd-b h4{margin:14px 0 6px;font-size:14px}
+.gd-b ol,.gd-b ul{margin:0 0 8px;padding-left:20px;display:grid;gap:7px}.gd-b ol li::marker{color:var(--accent);font-weight:700}
+.gd-b .btn{margin-left:6px;vertical-align:middle;padding:3px 10px;font-size:12.5px}
+.gd-tip{background:var(--paper,#f3f4f7);border-radius:10px;padding:9px 12px;font-size:13.5px;margin-top:6px}
+.gd-jump{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}.gd-jump a{font-size:12.5px;font-weight:600;color:inherit;text-decoration:none;border:1px solid var(--line);border-radius:999px;padding:5px 12px}
+.gd-jump a:hover{border-color:var(--accent)}
+.gd-tabs>div{display:grid;grid-template-columns:170px 1fr auto;gap:12px;align-items:center;padding:9px 0;border-bottom:1px solid var(--line)}.gd-tabs>div:last-child{border-bottom:0}
+.gd-tabs span{color:var(--muted);font-size:13.5px}
+@media(max-width:600px){.gd-tabs>div{grid-template-columns:1fr auto}.gd-tabs span{grid-column:1/2}.gd-b{padding-left:18px}}
 </style>
 </head>
 <body>
@@ -525,9 +539,10 @@ K.print=html=>{
   try{const d=f.contentWindow.document;d.open();d.write(html);d.close();}catch(e){return;}
   setTimeout(()=>{try{f.contentWindow.focus();f.contentWindow.print();}catch(e){}},250);
 };
+K.logo=()=>window.NTC&&NTC.on()&&NTC.logo?NTC.logo():'';
 K.receiptBody=o=>{
   const st=S.settings;
-  return '<div class="rcpt"><h4>'+esc(st.org)+'</h4><div class="c">'+esc(st.phone||'')+'</div><hr>'+
+  return '<div class="rcpt">'+(K.logo()?'<div class="c"><img src="'+K.logo()+'" alt="" style="max-height:52px;max-width:55%;display:block;margin:0 auto 6px"></div>':'')+'<h4>'+esc(st.org)+'</h4><div class="c">'+esc(st.phone||'')+'</div><hr>'+
    '<div class="c b">'+esc(o.title)+'</div>'+
    (o.meta||[]).map(m=>'<div class="l"><span>'+esc(m[0])+'</span><span>'+esc(m[1])+'</span></div>').join('')+'<hr>'+
    (o.items||[]).map(i=>'<div>'+esc(i.n)+'</div><div class="l"><span>&nbsp;&nbsp;'+esc(i.q)+' x '+esc(i.p)+'</span><span>'+esc(i.t)+'</span></div>').join('')+
@@ -537,7 +552,7 @@ K.receiptBody=o=>{
 };
 K.printReceipt=o=>K.print('<!DOCTYPE html><html><head><meta charset="utf-8"><title>Receipt</title><style>@page{margin:6mm}body{margin:0}'+RCPT_CSS+'</style></head><body>'+K.receiptBody(o)+'</body></html>');
 K.showReceipt=(o,after)=>K.modal({title:'Receipt',body:K.receiptBody(o),buttons:[{l:'Close',fn:()=>{if(after)after();}},{l:'Print receipt',cls:'pri',fn:()=>{K.printReceipt(o);return false;}}]});
-K.printDoc=(title,body)=>K.print('<!DOCTYPE html><html><head><meta charset="utf-8"><title>'+esc(title)+'</title><style>@page{size:A4;margin:14mm}body{font:13px/1.45 "Segoe UI",Arial,sans-serif;color:#111}h1{font-size:20px;margin:0}h2{font-size:15px;margin:18px 0 6px}.sub{color:#555;margin:2px 0 14px}table{width:100%;border-collapse:collapse}th,td{border-bottom:1px solid #ccc;padding:6px 8px;text-align:left}th{background:#f0f0f0}td.n,th.n{text-align:right}.tot{font-weight:700}.foot{margin-top:24px;color:#777;font-size:11px}</style></head><body><h1>'+esc(S.settings.org)+'</h1><div class="sub">'+esc(title)+' &middot; printed '+fmtDate(today())+'</div>'+body+'<div class="foot">Powered by NYANSATEK</div></body></html>');
+K.printDoc=(title,body)=>K.print('<!DOCTYPE html><html><head><meta charset="utf-8"><title>'+esc(title)+'</title><style>@page{size:A4;margin:14mm}body{font:13px/1.45 "Segoe UI",Arial,sans-serif;color:#111}h1{font-size:20px;margin:0}h2{font-size:15px;margin:18px 0 6px}.sub{color:#555;margin:2px 0 14px}table{width:100%;border-collapse:collapse}th,td{border-bottom:1px solid #ccc;padding:6px 8px;text-align:left}th{background:#f0f0f0}td.n,th.n{text-align:right}.tot{font-weight:700}.foot{margin-top:24px;color:#777;font-size:11px}</style></head><body>'+(K.logo()?'<img src="'+K.logo()+'" alt="" style="float:right;max-height:56px;max-width:140px">':'')+'<h1>'+esc(S.settings.org)+'</h1><div class="sub">'+esc(title)+' &middot; printed '+fmtDate(today())+'</div>'+body+'<div class="foot">Powered by NYANSATEK</div></body></html>');
 
 /* ================= generic CRUD view ================= */
 K.crud=(el,d)=>{
@@ -684,7 +699,7 @@ function renderDashboard(el){
 
 /* ================= messages (SMS) ================= */
 function renderSms(el){
-  const st={to:'',msg:''};
+  const st={to:'',msg:''},cl=!!(window.NTC&&NTC.on());
   const groups=C.smsGroups?C.smsGroups(K):[];
   const draw=()=>{
     const q=K.T('sms');
@@ -693,21 +708,21 @@ function renderSms(el){
      '<label class="fld" id="onew" style="margin-bottom:10px"><span>Phone number</span><input id="sn" type="tel" placeholder="0240000000"></label>'+
      ((C.smsTemplates||[]).length?'<div class="chips" style="margin-bottom:10px">'+C.smsTemplates.map((t,i)=>'<button type="button" data-act="tpl" data-id="'+i+'">'+esc(t.l)+'</button>').join('')+'</div>':'')+
      '<label class="fld"><span>Message</span><textarea id="sm" rows="5" data-inp="count" placeholder="Type your message. {name} is replaced with each person\u2019s name."></textarea></label>'+
-     '<div class="small muted" id="scount" style="margin:6px 0 12px">0 characters \u00B7 1 credit each</div>'+
-     '<button class="btn acc" data-act="send">Queue message</button> <span class="small muted">Sent as <b>'+esc(S.settings.sender)+'</b> from your own Hubtel account</span></div>'+
+     '<div class="small muted" id="scount" style="margin:6px 0 12px">0 characters \u00B7 1 '+(cl?'text':'credit')+' each</div>'+
+     '<button class="btn acc" data-act="send">'+(cl?'Send message':'Queue message')+'</button> <span class="small muted">Sent as <b>'+esc(cl?NTC.smsSender():S.settings.sender)+'</b>'+(cl?'':' from your own Hubtel account')+'</span></div>'+
      '<div class="card sms-out"><div class="card-h"><span>Outbox</span><button class="btn sm" data-act="clr">Clear sent</button></div>'+
-     (q.length?K.table([{l:'To',f:m=>esc(m.name||m.to)+'<span class="sub2">'+esc(m.to)+'</span>'},{l:'Message',f:m=>'<div class="m" title="'+esc(m.msg)+'">'+esc(m.msg)+'</div>'},{l:'Status',f:m=>m.status==='sent'?K.badge('Sent','ok'):m.status==='queued'?K.badge('Waiting for internet','warn'):K.badge('Failed','bad')}],q.slice(0,40)):K.empty('No messages yet','Messages you queue will show up here.'))+
-     (q.some(m=>m.status==='queued')?'<div class="bar" style="margin:12px 0 0"><button class="btn ok" data-act="conn">'+(S.online?'Send waiting messages':'Connect to send')+'</button></div>':'')+
+     (q.length?K.table([{l:'To',f:m=>esc(m.name||m.to)+'<span class="sub2">'+esc(m.to)+'</span>'},{l:'Message',f:m=>'<div class="m" title="'+esc(m.msg)+'">'+esc(m.msg)+'</div>'},{l:'Status',f:m=>m.demo?K.badge('Demo, not sent','mute'):m.status==='failed'&&m.err?'<span title="'+esc(m.err)+'">'+K.badge('Failed','bad')+'</span>':m.status==='sent'?K.badge('Sent','ok'):m.status==='queued'?K.badge('Waiting for internet','warn'):K.badge('Failed','bad')}],q.slice(0,40)):K.empty('No messages yet','Messages you queue will show up here.'))+
+     (q.some(m=>m.status==='queued')?'<div class="bar" style="margin:12px 0 0"><button class="btn ok" data-act="conn">'+(S.online||cl?'Send waiting messages':'Connect to send')+'</button></div>':'')+
      '</div></div>';
     const sg=el.querySelector('#sg');sg.onchange=()=>{el.querySelector('#onew').style.display=sg.value===''?'block':'none';};
   };
   draw();
   const keep=()=>{st.msg=el.querySelector('#sm').value;st.to=el.querySelector('#sg').value;};
   K.bind(el,{
-    count:v=>{el.querySelector('#scount').textContent=v.length+' characters \u00B7 '+segs(v)+' credit'+(segs(v)>1?'s':'')+' each';},
+    count:v=>{el.querySelector('#scount').textContent=v.length+' characters \u00B7 '+segs(v)+(cl?' text':' credit')+(segs(v)>1?'s':'')+' each';},
     tpl:i=>{el.querySelector('#sm').value=C.smsTemplates[+i].text;el.querySelector('#sm').dispatchEvent(new Event('input',{bubbles:true}));},
     clr:()=>{S.t.sms=K.T('sms').filter(m=>m.status!=='sent');save();draw();},
-    conn:()=>{setOnline(true);},
+    conn:()=>{if(cl){NTC.smsFlush();return;}setOnline(true);},
     send:()=>{
       const msg=el.querySelector('#sm').value.trim();const gi=el.querySelector('#sg').value;
       if(!msg){K.toast('Type a message first','bad');return;}
@@ -716,7 +731,7 @@ function renderSms(el){
       people=people.filter(p=>p.phone);
       if(!people.length){K.toast('No phone numbers to send to','bad');return;}
       people.forEach(p=>K.sms(p.phone,msg.replace(/\{name\}/g,firstName(p.name)||'there'),'Broadcast',p.name));
-      K.log('Queued '+people.length+' SMS');K.toast(people.length+' message'+(people.length>1?'s':'')+' queued','ok');
+      K.log((cl?'Sent ':'Queued ')+people.length+' SMS');K.toast(people.length+' message'+(people.length>1?'s':'')+(cl?' sending':' queued'),'ok');
       draw();
     }
   });
@@ -751,12 +766,12 @@ function renderSettings(el){if(window.NTC&&NTC.on()){NTC.settings(el);return;}
 function allowed(n){return !n.roles||!user||n.roles.includes(user.role);}
 function allNavDefs(){return [{id:'dashboard',label:'Overview',icon:'home'}].concat(C.nav,[{id:'sms',label:'Messages',icon:'msg'},{id:'settings',label:'Settings',icon:'gear'}]);}
 function navItems(){
-  return [{id:'dashboard',label:'Overview',icon:'home'}].concat(C.nav,[{gap:1},{id:'sms',label:'Messages',icon:'msg'},{id:'settings',label:'Settings',icon:'gear'}]).filter(n=>!(window.NTC&&NTC.on()&&n.id==='sms')).filter(allowed);
+  return [{id:'dashboard',label:'Overview',icon:'home'}].concat(C.nav,[{gap:1},{id:'sms',label:'Messages',icon:'msg'},{id:'settings',label:'Settings',icon:'gear'}]).filter(n=>!(window.NTC&&NTC.on()&&n.id==='sms'&&!(NTC.smsOn()&&NTC.canBulk()))).filter(allowed);
 }
 function titleOf(id){const n=navItems().find(x=>x.id===id);return n?n.label:'';}
 function chromeSide(){
   const s=document.getElementById('side');
-  s.innerHTML='<div class="brand"><div class="mono nt-knot"><svg viewBox="0 0 64 64" aria-hidden="true" focusable="false" style="width:74%;height:74%"><g fill="none" stroke="#D9A833" stroke-width="6.2" stroke-linecap="round" stroke-linejoin="round"><path d="M32 32C32 21 24 15 18 20C12 25 15 34 24 34C29 34 32 31 32 32C32 40 40 47 46 43"/><path d="M32 32C32 21 40 15 46 20C52 25 49 34 40 34C36.4 34 33.6 32.6 32.4 30.8M30.2 33.6C27 39 20 45 18 43"/></g></svg></div><div><b>'+esc(S.settings.org)+'</b><small>'+esc(C.product)+'</small><span class="nt-by"><svg class="nt-logo" viewBox="0 0 64 64" aria-hidden="true" focusable="false"><g fill="none" stroke="#D9A833" stroke-width="6.2" stroke-linecap="round" stroke-linejoin="round"><path d="M32 32C32 21 24 15 18 20C12 25 15 34 24 34C29 34 32 31 32 32C32 40 40 47 46 43"/><path d="M32 32C32 21 40 15 46 20C52 25 49 34 40 34C36.4 34 33.6 32.6 32.4 30.8M30.2 33.6C27 39 20 45 18 43"/></g></svg><span>by <b>NYANSATEK</b></span></span></div></div><nav class="nav" aria-label="Main">'+
+  s.innerHTML='<div class="brand">'+(K.logo()?'<div class="mono" style="background:#fff;padding:3px;overflow:hidden"><img src="'+K.logo()+'" alt="" style="width:100%;height:100%;object-fit:contain"></div>':'<div class="mono nt-knot"><svg viewBox="0 0 64 64" aria-hidden="true" focusable="false" style="width:74%;height:74%"><g fill="none" stroke="#D9A833" stroke-width="6.2" stroke-linecap="round" stroke-linejoin="round"><path d="M32 32C32 21 24 15 18 20C12 25 15 34 24 34C29 34 32 31 32 32C32 40 40 47 46 43"/><path d="M32 32C32 21 40 15 46 20C52 25 49 34 40 34C36.4 34 33.6 32.6 32.4 30.8M30.2 33.6C27 39 20 45 18 43"/></g></svg></div>')+'<div><b>'+esc(S.settings.org)+'</b><small>'+esc(C.product)+'</small><span class="nt-by"><svg class="nt-logo" viewBox="0 0 64 64" aria-hidden="true" focusable="false"><g fill="none" stroke="#D9A833" stroke-width="6.2" stroke-linecap="round" stroke-linejoin="round"><path d="M32 32C32 21 24 15 18 20C12 25 15 34 24 34C29 34 32 31 32 32C32 40 40 47 46 43"/><path d="M32 32C32 21 40 15 46 20C52 25 49 34 40 34C36.4 34 33.6 32.6 32.4 30.8M30.2 33.6C27 39 20 45 18 43"/></g></svg><span>by <b>NYANSATEK</b></span></span></div></div><nav class="nav" aria-label="Main">'+
    navItems().map(n=>n.gap?'<div class="gap"></div>':'<button type="button" data-nav="'+n.id+'" class="'+(n.id===cur?'on':'')+'">'+K.icon(n.icon)+'<span>'+esc(n.label)+'</span></button>').join('')+'</nav>'+
    '<div class="foot"><div><b>'+esc(user?user.name:'')+'</b><span>'+esc(user?user.role:'')+'</span></div><button type="button" data-act="logout">Sign out</button></div>';
   s.onclick=e=>{const b=e.target.closest('[data-nav]');if(b){go(b.dataset.nav);return;}if(e.target.closest('[data-act="logout"]')){if(window.NTC&&NTC.on()){NTC.signOut();return;}sessionStorage.removeItem(KEY()+'_u');user=null;showLogin();}};
@@ -823,6 +838,28 @@ const ticketReceipt=k=>{const t=tripOf(k.tripId),r=t?routeOf(t.routeId):{from:''
 
 // How to use: the narrated video for the signed-in person's role, the other roles' videos, and the written steps
 const NT_GUIDE_ROLES={"Ticket clerk": "transport-clerk"},NT_GUIDE_DEFAULT='transport-manager';
+const NT_MANUAL={"top":"Station manager","product":"Transport","sections":[{"id":"setup","t":"Setting up your station (do these in order)","who":["top"],"open":true,"body":[["ol",["Check your name, phone and location, and upload your logo, in Settings. {go:settings|Open Settings}","Open <b>Routes</b> → <b>Add route</b>: from, to, fare and journey time. {go:routes}","Open <b>Vehicles</b> → <b>Add vehicle</b>: registration number, type, number of seats and driver. {go:vehicles}","Schedule the day’s trips: <b>Trips</b> → <b>Schedule trip</b>. {go:trips}","Create a login for each ticket clerk. {go:settings|Open Settings}"]]],"jump":"Setting up"},{"id":"screens","t":"What each screen does","body":[["screens",[["dashboard","Overview","Today’s departures, seats still free, tickets sold and takings."],["book","Book a seat","Sell tickets: choose the trip, tap a seat on the map, issue the ticket."],["trips","Trips","Schedule trips, print manifests, dispatch and mark arrivals."],["tickets","Tickets","Every ticket sold, by whom, with refunds."],["routes","Routes","Your routes and fares."],["vehicles","Vehicles","Your vehicles, seats and drivers."],["sms","Messages","Boarding reminders and delay notices to passengers."],["settings","Settings","Business details, logo, staff logins, texts and sender name, your plan."]]]],"jump":"Screens"},{"id":"sell","t":"Selling a ticket","body":[["ol",["Open <b>Book a seat</b> and choose the trip. {go:book}","Tap a free seat on the seat map. Grey seats are already sold.","Type the passenger’s name and phone (the ticket is texted to them), and how they paid.","Tap <b>Issue ticket</b> and print it.","Two clerks can never sell the same seat: if someone else sold it a moment earlier, you are asked to choose another."]],["tip","Passenger cancels? <b>Tickets</b> → find the ticket → <b>Refund</b>. The seat is free to sell again. {go:tickets}"]],"jump":"Selling a ticket"},{"id":"trip","t":"Before departure","body":[["ol",["Open <b>Trips</b> and find the trip. {go:trips}","Tap <b>Manifest</b> and print it: every passenger, seat and phone number, for the driver and for safety.","When the vehicle leaves, tap <b>Dispatch</b>. When it arrives, mark it <b>Arrived</b>.","Delayed? Open <b>Messages</b>, choose <b>Passengers:</b> and the trip, tap the <b>Delay notice</b> message and send. {go:sms|Open Messages}"]]],"jump":"Before departure"},{"id":"cash","t":"Cash-up at the end of the day","who":["top"],"body":[["ol",["Open <b>Tickets</b> and choose Today. Every ticket shows who sold it. {go:tickets}","Count each clerk’s cash and Mobile Money against their tickets."]]],"jump":"Cash-up at the end of the day"},{"id":"signin","t":"Signing in and your password","body":[["ol",["<b>Owners</b> sign in with their email and the password NYANSATEK sent them. <b>Staff</b> sign in with the username the owner gave them (for example <b>ama.station</b>).","The first time, you are asked to choose your own password. Use at least 8 characters and don’t share it: everything you do is recorded under your name.","Forgot it? Owners tap <b>Forgot password?</b> on the sign-in page and follow the email. Staff ask the owner, who resets it from Settings → Users.","To change your password at any time: Settings → <b>Change my password</b>. {go:settings|Open Settings}","Run more than one business on the same login? Settings → <b>Switch business</b>."]]],"jump":"Signing in"},{"id":"users","t":"Staff logins and roles","who":["top"],"body":[["p","Give every staff member their own login. Each role sees only the screens it needs, so cash and records stay safe."],["ol",["Go to Settings → <b>Users</b> → <b>Add user</b>. {go:settings|Open Settings}","Type their full name, a username (letters and numbers, e.g. <b>ama.station</b>), their role and a temporary password.","Give them the username and temporary password. They choose their own password the first time they sign in.","Someone leaves? Tap <b>Edit</b> beside their name and set <b>Can sign in</b> to <b>No</b>. Their past work stays recorded.","Someone forgot their password? Tap <b>Reset password</b> and give them a new temporary one."]]],"jump":"Staff logins"},{"id":"logo","t":"Your logo and business details","who":["top"],"body":[["ol",["Go to Settings. {go:settings|Open Settings}","Under <b>Business details</b>, check the name, phone and location. They print on every receipt.","Under <b>Logo</b>, tap <b>Upload logo</b> and choose your logo. A square logo on a white or clear background looks best (PNG or JPG).","Your logo now appears on receipts, invoices and printouts, and in the menu on the left."]]],"jump":"Logo"},{"id":"sms","t":"Text messages (SMS) and your sender name","body":[["p","The app texts your passengers automatically at the right moments, and the owner can send a message to a whole group at once."],["ol",["<b>Automatic texts</b> go out by themselves (see the list in Settings → Text messages). The owner can switch each one off there. {go:settings|Open Settings}","<b>Messages</b> sends one text, or the same text to a whole group (for example everyone whose seat is on a trip that has not left yet). Type the message, or tap a ready-made one, and <b>{name}</b> is replaced with each person’s first name. {go:sms|Open Messages}","The Messages outbox shows every text: <b>Sent</b>, <b>Waiting for internet</b> (it goes as soon as you are back online) or <b>Failed</b> (point at it to see why, e.g. a wrong number).","Settings → Text messages shows how many texts you have used this month. Your plan includes 1,000 texts a month; texts over that are billed at GH₵0.05 each. A long message counts as 2 or more texts."]],["h","Sending under your own name"],["p","Until your own sender name is approved, your texts come from <b>NYANSATEK</b>. To send under your business name (owners only):"],["ol",["Settings → Text messages → type the name you want in <b>Requested sender name</b>: 3 to 11 letters or numbers, e.g. your business name or its initials. {go:settings|Open Settings}","Tap <b>Request this sender name</b>. NYANSATEK is told straight away.","Tap <b>Print authorisation letter</b>. It is filled in for you: print it on your letterhead, sign it and stamp it.","Send NYANSATEK, on WhatsApp 0536 340 578: the signed letter, proof your business is registered, and the Ghana Card of the person who signed.","The mobile networks approve it, usually within a few working days. Settings then shows <b>approved and in use</b>, and your texts carry your name."]],["tip","Pick a name that clearly points to you. A plain common word on its own (like PHARMACY or CHURCH) is usually rejected."]],"jump":"Texts and sender name"},{"id":"offline","t":"No internet? Keep working","body":[["p","Everything is saved on this device as well as online, so the work never stops when the network goes."],["ol",["Watch the chip at the top right: <b>Saved online</b> means everything is safe online.","<b>Offline</b> means you can keep working: your changes wait on this device and go up by themselves when the internet returns. Texts wait too.","Don’t clear the browser or sign out while changes are waiting, or they are lost.","Work on several devices at once (a phone and the office computer, say): each one catches up with the others within a few seconds.","Settings → <b>Download a copy</b> saves a backup of all your records whenever you want one. {go:settings|Open Settings}","Install it like an app: Settings → <b>Add to desktop</b> (or your browser’s Install / Add to Home Screen)."]]],"jump":"No internet"},{"id":"plan","t":"Your plan and renewing","who":["top"],"body":[["ol",["Settings → <b>Your plan</b> shows your plan and the date it is paid to. {go:settings|Open Settings}","Tap <b>Renew now</b> and pay with Mobile Money or card. Paying early adds a full month (or year) to your current date, so no days are lost.","You get reminders as the date gets close. If it runs out, sign-in stops until you renew, but your records are kept safe."]]],"jump":"Your plan"},{"id":"help","t":"Getting help","body":[["p","Call or WhatsApp NYANSATEK on <b>0536 340 578</b>. The person who sold you the app is also there to help you set up and train your staff."],["p","The video at the top of this page walks through everything; the buttons above it show the video for each role."]],"jump":"Help"}]};
+// The written guide under the video: School-style sections with Open buttons that jump to each screen.
+function ntManual(){
+ const M=NT_MANUAL,e=K.esc,u=K.user()||{},cl=!!(window.NTC&&NTC.on());
+ const top=!!(u.isOwner||u.role===M.top);
+ const navs=(APP_CONFIG.nav||[]).reduce((o,n)=>{o[n.id]=n;return o;},{});
+ const can=v=>{if(v==='dashboard'||v==='settings'||v==='howto')return true;if(v==='sms')return cl?!!(NTC.smsOn&&NTC.smsOn()&&NTC.canBulk()):top;const n=navs[v];return !!n&&(!n.roles||n.roles.includes(u.role));};
+ const label=v=>v==='settings'?'Settings':v==='sms'?'Messages':v==='dashboard'?'Overview':(navs[v]||{}).label||v;
+ const fill=t=>String(t).replace(/\{go:([a-z]+)(?:\|([^}]+))?\}/g,(m,v,l)=>can(v)?'<button type="button" class="btn sm" data-go="'+v+'">'+e(l||'Open')+'</button>':'');
+ const sees=s=>!s.who||s.who.includes(u.role)||(top&&s.who.includes('top'));
+ const body=b=>b.map(([k,v])=>k==='p'?'<p>'+fill(v)+'</p>':k==='h'?'<h4>'+fill(v)+'</h4>':k==='tip'?'<p class="gd-tip">'+fill(v)+'</p>':
+   k==='ol'||k==='ul'?'<'+k+'>'+v.map(x=>'<li>'+fill(x)+'</li>').join('')+'</'+k+'>':
+   k==='screens'?'<div class="gd-tabs">'+v.filter(r=>can(r[0])).map(r=>'<div><b>'+e(r[1])+'</b><span>'+e(r[2])+'</span><button type="button" class="btn sm" data-go="'+r[0]+'">Open</button></div>').join('')+'</div>':'').join('');
+ const secs=M.sections.filter(sees);
+ return '<div class="card" style="margin-top:14px"><h3 style="margin-bottom:4px">How to use '+e(M.product)+'</h3><p class="muted">Everything you need to set up and run it day to day. Tap a heading to open it; the buttons take you straight to the right screen.</p>'+
+  '<div class="gd-jump">'+secs.map(s=>'<a href="#gd-'+s.id+'" data-jump="'+s.id+'">'+e(s.jump)+'</a>').join('')+'</div></div>'+
+  '<div style="margin-top:10px">'+secs.map((s,i)=>'<details class="gd" id="gd-'+s.id+'"'+(s.open||(!secs.some(x=>x.open)&&i===0)?' open':'')+'><summary>'+e(s.t)+'</summary><div class="gd-b">'+body(s.body)+'</div></details>').join('')+'</div>';
+}
+function ntManualBind(el){
+ el.querySelectorAll('[data-go]').forEach(b=>{b.onclick=()=>{K.go(b.dataset.go);window.scrollTo(0,0);};});
+ el.querySelectorAll('[data-jump]').forEach(a=>{a.onclick=ev=>{ev.preventDefault();const d=document.getElementById('gd-'+a.dataset.jump);if(d){d.open=true;d.scrollIntoView({behavior:'smooth',block:'start'});}};});
+}
 function ntHowto(el){
   const e=K.esc;
   el.innerHTML=K.empty('Loading the guides\u2026');
@@ -834,11 +871,12 @@ function ntHowto(el){
     el.innerHTML='<div class="card" style="padding:14px"><video controls playsinline preload="none" poster="assets/guides/'+g.id+'.jpg" style="width:100%;border-radius:10px;background:#000;aspect-ratio:16/9;display:block" aria-label="Video guide: '+e(g.app)+' for '+e(g.user)+'"><source src="assets/guides/'+g.id+'.mp4" type="video/mp4"></video>'+
      '<div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-top:12px"><div><b>'+e(g.app)+' \u2014 for '+e(g.user)+'</b><div class="small muted">'+e(g.helpLine||'')+'</div></div>'+
      (G.length>1?'<div class="chips">'+G.map(x=>'<button type="button" class="'+(x.id===cur?'on':'')+'" data-g="'+x.id+'">'+e(x.user)+'</button>').join('')+'</div>':'')+'</div></div>'+
-     '<div class="grid2" style="margin-top:14px">'+g.sections.map(s=>'<div class="card"><h3>'+e(s.title)+'</h3><ol style="margin:6px 0 0 18px;line-height:1.6">'+s.steps.map(st=>'<li>'+e(st.label)+'</li>').join('')+'</ol>'+(s.tip?'<p class="small muted" style="margin-top:8px">'+e(s.tip.label)+'</p>':'')+'</div>').join('')+'</div>';
+     ntManual();
+    ntManualBind(el);
     el.querySelectorAll('[data-g]').forEach(b=>{b.onclick=()=>{cur=b.dataset.g;draw();window.scrollTo(0,0);};});
    };
    draw();
-  }).catch(()=>{el.innerHTML=K.empty('The guides need the internet the first time','Connect and open How to use again.');});
+  }).catch(()=>{el.innerHTML='<div class="card">'+K.empty('The videos need the internet the first time','The written guide is below.')+'</div>'+ntManual();ntManualBind(el);});
 }
 
 const APP_CONFIG={

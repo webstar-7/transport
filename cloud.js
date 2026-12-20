@@ -38,7 +38,56 @@
   NTC.on = () => on;
   NTC.active = () => !demo && !!CFG && !!window.supabase;
   NTC.rid = () => Date.now().toString(36).slice(-6) + Math.random().toString(36).slice(2, 7);
-  NTC.sms = () => false;
+  /* ---------------- text messages (SMS) ----------------
+     Texts are queued on this device (the Messages outbox) and sent by the biz-send-sms function
+     through NYANSATEK's Hubtel account; if there is no internet they wait and go when it returns. */
+  const AUTO_TEXTS = {   // the automatic texts each app sends; owners can switch each one off in Settings
+    hotel: [['Booking', 'Booking confirmations', 'Sent to the guest when a booking is made.']],
+    pharmacy: [['Receipt', 'Sale receipts', 'Sent after a sale when the customer\u2019s phone number is entered.']],
+    clinic: [['Reminder', 'Appointment reminders', 'Sent when you tap Remind on an appointment, or remind everyone booked for tomorrow.']],
+    gym: [['Renewal', 'Renewal confirmations', 'Sent to the member when a membership is paid for or renewed.']],
+    church: [['Receipt', 'Giving receipts', 'Sent to the member when their tithe, offering, dues or pledge payment is recorded.']],
+    transport: [['Ticket', 'Tickets', 'Sent to the passenger when a seat is sold and a phone number is entered.']]
+  };
+  let smsBusy = false, smsTimer = null, smsStatus = null;
+  NTC.smsOn = () => !!(CFG && AUTO_TEXTS[CFG.app]);
+  NTC.smsSender = () => (smsStatus && smsStatus.sender) || 'NYANSATEK';
+  NTC.canBulk = () => !!(me && (me.isOwner || me.role === ownerRole()));
+  NTC.sms = (to, msg, kind, name) => {
+    if (!NTC.smsOn()) return true;
+    const st = A.getS().settings || {};
+    if (kind !== 'Broadcast' && st.smsOff && st.smsOff[kind]) return true;   // the owner switched this text off
+    K.T('sms').unshift({ id: K.uid('m'), to: String(to), name: name || '', msg, kind: kind || 'General', status: 'queued', at: new Date().toISOString(), credits: smsSegs(msg) });
+    K.save();
+    clearTimeout(smsTimer); smsTimer = setTimeout(NTC.smsFlush, 400);   // a bulk message goes out as one batch
+    return true;
+  };
+  function smsSegs(m) { const gsm = /^[\x0A\x0D\x20-\x7E]*$/.test(m); return m.length <= (gsm ? 160 : 70) ? 1 : Math.ceil(m.length / (gsm ? 153 : 67)); }
+  NTC.smsFlush = async () => {
+    if (smsBusy || !org || !NTC.smsOn()) return;
+    const q = K.T('sms').filter(m => m.status === 'queued').reverse().slice(0, 200);
+    if (!q.length) return;
+    smsBusy = true;
+    try {
+      const { data, error } = await sb.functions.invoke('biz-send-sms', { body: { action: 'send', orgId: org.id, messages: q.map(m => ({ to: m.to, msg: m.msg, kind: m.kind })) } });
+      if (error) {
+        if (isNetErr(error)) return;                     // no internet: they stay queued
+        let msg = error.message; try { const j = await error.context.json(); if (j && j.error) msg = j.error; } catch (e) {}
+        q.forEach(m => { m.status = 'failed'; m.err = msg; });
+        if (K.toast) K.toast(msg, 'bad');
+      } else {
+        q.forEach((m, i) => { const r = (data.results || [])[i] || {}; m.status = r.ok ? 'sent' : 'failed'; if (r.demo) m.demo = true; if (r.error) m.err = r.error; m.sentAt = new Date().toISOString(); });
+      }
+      K.save(); if (A.cur && A.cur() === 'sms') A.go('sms');
+    } catch (e) { /* stays queued */ }
+    finally { smsBusy = false; if (K.T('sms').some(m => m.status === 'queued') && netState === 'ok') smsTimer = setTimeout(NTC.smsFlush, 3000); }
+  };
+  async function loadSmsStatus() {
+    if (!org || !NTC.smsOn()) return null;
+    const { data, error } = await sb.rpc('biz_sms_status', { p_org: org.id });
+    if (!error) smsStatus = data;
+    return error ? null : data;
+  }
   NTC.refresh = () => (org ? Promise.all([flush(), pull()]) : Promise.resolve());   // catch up now (e.g. before selling a seat)                  // SMS from the cloud editions comes later
 
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m]));
@@ -61,7 +110,7 @@
       auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, storageKey: 'nt-biz-auth' },
     });
     sb.auth.onAuthStateChange(ev => { if (ev === 'PASSWORD_RECOVERY') screenSetPassword(true); });
-    window.addEventListener('online', () => { flush(); pull(); });
+    window.addEventListener('online', () => { flush(); pull(); NTC.smsFlush(); });
     window.addEventListener('focus', () => pull());
     window.addEventListener('pagehide', () => { diffNow(); });
     document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') diffNow(); });
@@ -230,7 +279,8 @@
   function enterApp() {
     A.enter();
     clearInterval(pollTimer);
-    pollTimer = setInterval(() => { flush(); pull(); }, 20000);
+    pollTimer = setInterval(() => { flush(); pull(); NTC.smsFlush(); }, 20000);
+    loadSmsStatus(); setTimeout(NTC.smsFlush, 1500);
   }
   function screenLocked() {
     const plan = PLANS[org.plan_key];
@@ -424,11 +474,12 @@
       '<label class="fld"><span>Contact phone</span><input id="s_phone" value="' + esc(st.phone || '') + '"' + (me.isOwner ? '' : ' readonly') + '></label>' +
       '<label class="fld"><span>Location</span><input id="s_loc" value="' + esc(st.location || '') + '"' + (me.isOwner ? '' : ' readonly') + '></label></div>' +
       (me.isOwner ? '<div style="margin-top:14px"><button class="btn pri" id="ntsave">Save changes</button></div>' : '<p class="small muted" style="margin-top:10px">Only the owner can change these.</p>') + '</div>' +
-      (me.isOwner ? '<div class="card"><div class="card-h"><span>Users</span><button class="btn sm pri" id="ntadd">Add user</button></div><div id="ntusers">' + K.empty('Loading users\u2026') + '</div></div>' : '') +
+      logoCard(st) + (me.isOwner ? '<div class="card"><div class="card-h"><span>Users</span><button class="btn sm pri" id="ntadd">Add user</button></div><div id="ntusers">' + K.empty('Loading users\u2026') + '</div></div>' : '') +
       '</div><div class="stack">' +
       '<div class="card"><h3>Your plan</h3><p>' + esc(C.product) + ' \u00B7 ' + esc(plan.label) + ' \u00B7 ' + ghs(planPrice()) + ' per ' + plan.per + '</p><p style="margin-top:6px">' + planLine + '</p>' +
       (org.is_demo ? '<p class="small muted" style="margin-top:8px">This is a demo business for training. It never needs renewing.</p>' : '') +
       (me.isOwner && org.paid_through_date ? '<div style="margin-top:12px"><button class="btn pri" id="ntrenew">Renew now \u00B7 ' + ghs(planPrice()) + '</button></div><p class="small muted" style="margin-top:8px">Paying early adds a full ' + plan.per + ' to your current date.</p>' : '') + '</div>' +
+      (NTC.smsOn() ? '<div class="card" id="ntsms"><h3>Text messages (SMS)</h3>' + K.empty('Loading\u2026') + '</div>' : '') +
       '<div class="card"><h3>Your account</h3>' + K.table([{ l: '', k: 'a' }, { l: '', f: r => r.b }], [
         { a: 'Signed in as', b: esc(me.name) }, { a: 'Role', b: esc(me.isOwner ? 'Owner' : me.role) },
         { a: 'Login', b: esc(String(me.email || '').endsWith(STAFF_DOMAIN(CFG.app)) ? me.email.split('@')[0] : me.email) }]).replace(/<thead>.*?<\/thead>/, '') +
@@ -447,7 +498,100 @@
     $('#ntbackup').onclick = () => { const b = new Blob([JSON.stringify({ app: CFG.app, org: org.name, at: new Date().toISOString(), data: S }, null, 1)], { type: 'application/json' }); const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = CFG.app + '-' + new Date().toISOString().slice(0, 10) + '.json'; document.body.appendChild(a); a.click(); a.remove(); };
     if ($('#ntinstall')) $('#ntinstall').onclick = () => K.installApp();
     if (me.isOwner) { $('#ntadd').onclick = addUser; loadUsers(el); }
+    bindLogo(el);
+    if (NTC.smsOn()) paintSms(el);
   };
+
+  /* ---------------- logo (receipts, printouts, cards, sidebar) ---------------- */
+  NTC.logo = () => { const l = (A && A.getS().settings || {}).logo; return typeof l === 'string' && /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(l) ? l : ''; };
+  function logoCard(st) {
+    const l = NTC.logo();
+    return '<div class="card"><h3>Logo</h3><div style="display:flex;gap:16px;align-items:center;flex-wrap:wrap">' +
+      '<div style="width:84px;height:84px;border:1px solid var(--line);border-radius:14px;display:grid;place-items:center;background:#fff;overflow:hidden;flex:none">' +
+      (l ? '<img src="' + l + '" alt="Your logo" style="max-width:92%;max-height:92%;object-fit:contain">' : '<span class="small muted">No logo</span>') + '</div>' +
+      '<div style="flex:1;min-width:200px"><p class="muted" style="margin-bottom:10px">Appears on receipts, printouts' + (CFG.app === 'gym' ? ', membership cards' : '') + ' and in the menu. A square logo on a white or clear background looks best (PNG or JPG).</p>' +
+      (me.isOwner ? '<label class="btn"><input type="file" id="ntlogo" accept="image/png,image/jpeg,image/webp" hidden>' + (l ? 'Change logo' : 'Upload logo') + '</label>' + (l ? ' <button class="btn" id="ntlogox">Remove</button>' : '') : '<p class="small muted">Only the owner can change the logo.</p>') +
+      '</div></div></div>';
+  }
+  NTC.shrinkImage = (file, max, cb) => {   // resize a picked photo or logo so it stays small enough to sync
+    const r = new FileReader();
+    r.onload = () => { const img = new Image(); img.onload = () => {
+      const k = Math.min(1, max / Math.max(img.width, img.height)), w = Math.max(1, Math.round(img.width * k)), h = Math.max(1, Math.round(img.height * k));
+      const c = document.createElement('canvas'); c.width = w; c.height = h; c.getContext('2d').drawImage(img, 0, 0, w, h);
+      let out = c.toDataURL('image/png'); if (out.length > 140000) out = c.toDataURL('image/jpeg', 0.86);
+      cb(out);
+    }; img.onerror = () => K.toast('That file is not a picture we can read', 'bad'); img.src = r.result; };
+    r.readAsDataURL(file);
+  };
+  function bindLogo(el) {
+    const f = el.querySelector('#ntlogo'), x = el.querySelector('#ntlogox'), st = A.getS().settings;
+    if (f) f.onchange = () => { const file = f.files && f.files[0]; if (!file) return;
+      NTC.shrinkImage(file, 320, data => { st.logo = data; K.save(); A.chromeAll(); A.go('settings'); K.toast('Logo saved', 'ok'); }); };
+    if (x) x.onclick = () => { delete st.logo; K.save(); A.chromeAll(); A.go('settings'); };
+  }
+
+  /* ---------------- SMS settings: allowance, automatic texts, sender name ---------------- */
+  const SMS_WHO = { hotel: ['guests', 'booking confirmations and check-in and check-out notices'], pharmacy: ['customers', 'sale receipts and refill reminders'],
+    clinic: ['patients', 'appointment reminders and follow-up notices'], gym: ['members', 'membership renewals and expiry reminders'],
+    church: ['members', 'giving receipts and service and event notices'], transport: ['passengers', 'tickets and trip notices'] };
+  async function paintSms(el) {
+    const box = el.querySelector('#ntsms'); if (!box) return;
+    const S0 = await loadSmsStatus();
+    if (!el.isConnected) return;
+    if (!S0) { box.innerHTML = '<h3>Text messages (SMS)</h3>' + K.empty('Could not load', 'Connect to the internet to see your SMS settings.'); return; }
+    const st = A.getS().settings, off = st.smsOff || {}, auto = AUTO_TEXTS[CFG.app] || [];
+    const used = S0.used || 0, allow = S0.allowance || 0, pct = allow ? Math.min(100, Math.round(used / allow * 100)) : 0;
+    const pending = S0.requested && S0.requested !== S0.sender;
+    box.innerHTML = '<h3>Text messages (SMS)</h3>' +
+      '<p><b>' + used.toLocaleString() + '</b> of ' + allow.toLocaleString() + ' texts used this month</p>' +
+      '<div style="height:8px;background:var(--line);border-radius:99px;margin:8px 0 6px;overflow:hidden"><div style="height:100%;width:' + pct + '%;background:' + (pct >= 100 ? 'var(--bad)' : 'var(--accent)') + '"></div></div>' +
+      '<p class="small muted">A long message counts as 2 or more texts. Texts over your monthly allowance are billed at GH\u20B5' + Number(S0.rate).toFixed(2) + ' each.' + (org.is_demo ? ' This demo business never sends real texts.' : '') + '</p>' +
+      (auto.length ? '<h4 style="margin:16px 0 6px">Automatic texts</h4>' + auto.map(([k, l, d]) => '<label style="display:flex;gap:10px;align-items:flex-start;justify-content:flex-start;margin:8px 0;text-align:left;cursor:pointer"><input type="checkbox" data-sms="' + k + '"' + (off[k] ? '' : ' checked') + (me.isOwner ? '' : ' disabled') + ' style="width:18px;height:18px;flex:none;margin:2px 0 0;accent-color:var(--ink)"><span><b>' + esc(l) + '</b><br><span class="small muted">' + esc(d) + '</span></span></label>').join('') : '') +
+      '<h4 style="margin:16px 0 6px">Sender name</h4>' +
+      '<p class="small">The name people see as the sender of your texts. Today your texts come from <b>' + esc(S0.sender || 'NYANSATEK') + '</b>.</p>' +
+      (S0.sender ? '<p class="small" style="color:var(--ok);margin-top:4px">Your own sender name <b>' + esc(S0.sender) + '</b> is approved and in use.</p>' : '') +
+      (pending ? '<p class="small" style="margin-top:4px">' + K.badge('Waiting for approval', 'warn') + ' You asked for <b>' + esc(S0.requested) + '</b>. Texts keep coming from the current name until the networks approve it, usually within a few working days.</p>' : '') +
+      (me.isOwner ? '<p class="small muted" style="margin-top:8px">' + (S0.sender ? 'To change it, request a new name below.' : 'To send texts under your business name, request it below.') + ' Sender names are 3 to 11 letters or numbers (for example <b>' + esc(sampleSender()) + '</b>).</p>' +
+        '<label class="fld" style="max-width:300px;margin-top:8px"><span>Requested sender name</span><input id="ntsender" maxlength="11" value="' + esc(S0.requested || '') + '" placeholder="e.g. ' + esc(sampleSender()) + '"></label>' +
+        '<div class="small" style="margin-top:12px;padding:12px 14px;border:1px solid var(--line);border-radius:10px"><b>What you\u2019ll need to provide</b><p class="muted" style="margin:4px 0 6px">The networks only approve a sender name when it clearly belongs to you. After you request a name, send scans of these to NYANSATEK on WhatsApp <b>' + SUPPORT_PHONE + '</b>:</p>' +
+        '<ol style="margin:0 0 0 18px;line-height:1.55"><li>An <b>authorisation letter</b> on your letterhead, signed and stamped. Use <b>Print authorisation letter</b> below; it is filled in for you.</li><li><b>Proof your ' + (CFG.app === 'church' ? 'church or association' : 'business') + ' is registered</b> (Registrar-General certificate' + (CFG.app === 'church' ? ' or your registration as a religious body or association' : '') + ').</li><li>A copy of the <b>Ghana Card</b> of the person who signs the letter.</li></ol>' +
+        '<p class="muted" style="margin-top:6px">Choose a name that clearly points to you. A plain common word on its own is usually rejected.</p></div>' +
+        '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px"><button class="btn pri" id="ntsreq">Request this sender name</button><button class="btn" id="ntsletter">Print authorisation letter</button></div>' : '<p class="small muted" style="margin-top:6px">Only the owner can request a sender name.</p>');
+    const inp = box.querySelector('#ntsender');
+    if (inp) inp.oninput = () => { inp.value = inp.value.replace(/[^A-Za-z0-9 ]/g, '').toUpperCase(); };
+    box.querySelectorAll('[data-sms]').forEach(c => c.onchange = () => { st.smsOff = Object.assign({}, st.smsOff || {}); if (c.checked) delete st.smsOff[c.dataset.sms]; else st.smsOff[c.dataset.sms] = true; K.save(); K.toast('Saved', 'ok'); });
+    if (box.querySelector('#ntsletter')) box.querySelector('#ntsletter').onclick = () => printSenderLetter((inp && inp.value) || '');
+    if (box.querySelector('#ntsreq')) box.querySelector('#ntsreq').onclick = async e => {
+      const v = (inp.value || '').trim().toUpperCase();
+      if (!/^[A-Z0-9 ]{3,11}$/.test(v)) { K.toast('Sender names are 3 to 11 letters or numbers', 'bad'); return; }
+      e.target.disabled = true;
+      const { data, error } = await sb.functions.invoke('biz-send-sms', { body: { action: 'request_sender', orgId: org.id, name: v } });
+      let msg = error && error.message; if (error) { try { const j = await error.context.json(); if (j && j.error) msg = j.error; } catch (x) {} }
+      e.target.disabled = false;
+      if (error || (data && data.error)) { K.toast(isNetErr(error) ? 'No internet connection' : (msg || data.error), 'bad'); return; }
+      K.modal({ title: 'Request sent', body: '<p>NYANSATEK will register <b>' + esc(v) + '</b> with the mobile networks. Send us the documents listed, on WhatsApp ' + SUPPORT_PHONE + '.</p><p style="margin-top:8px">Your texts keep coming from <b>' + esc(S0.sender || 'NYANSATEK') + '</b> until the new name is approved.</p>', buttons: [{ l: 'Done', cls: 'pri' }] });
+      paintSms(el);
+    };
+  }
+  function sampleSender() { const w = String(A.getS().settings.org || org.name).toUpperCase().replace(/[^A-Z0-9 ]/g, '').split(/\s+/).filter(Boolean); let n = ''; for (const x of w) { if (n.length >= 6) break; n += x; } return (n || 'MYBUSINESS').slice(0, 11); }
+  function printSenderLetter(v) {
+    const st = A.getS().settings, who = SMS_WHO[CFG.app] || ['customers', 'receipts and notices'];
+    const sid = /^[A-Za-z0-9 ]{3,11}$/.test(v) ? v.toUpperCase() : '[SENDER NAME]', name = esc(st.org || org.name), lg = NTC.logo();
+    const contact = [st.location, st.phone ? 'Tel: ' + st.phone : ''].filter(Boolean).map(esc).join(' &nbsp;|&nbsp; ');
+    K.print('<!DOCTYPE html><html><head><meta charset="utf-8"><title>Sender ID authorisation letter</title><style>@page{size:A4;margin:15mm 20mm}body{font-family:"Segoe UI",Arial,sans-serif;font-size:10.5pt;line-height:1.42;color:#111}' +
+      '.lh{display:flex;align-items:center;gap:14px;border-bottom:2px solid #17264a;padding-bottom:8px;margin-bottom:16px}.lh img{width:22mm;height:22mm;object-fit:contain}.lh h1{font-size:16pt;margin:0;color:#17264a;text-transform:uppercase}.lh p{margin:2px 0 0;font-size:9.5pt;color:#333}' +
+      'p{margin:0 0 9px}ul{margin:0 0 9px 18px;padding:0}.blank{color:#b45309}.sig{margin-top:34px}.sig .line{border-top:1px solid #111;width:70mm;margin-bottom:4px}.stamp{margin-top:12px;width:38mm;height:24mm;border:1px dashed #999;display:flex;align-items:center;justify-content:center;font-size:8.5pt;color:#888}</style></head><body>' +
+      '<div class="lh">' + (lg ? '<img src="' + lg + '" alt="">' : '') + '<div><h1>' + name + '</h1>' + (contact ? '<p>' + contact + '</p>' : '') + '</div></div>' +
+      '<p>' + new Date().toLocaleDateString(undefined, { day: 'numeric', month: 'long', year: 'numeric' }) + '</p>' +
+      '<p>The Messaging Compliance Team<br>Hubtel Limited<br>65 Hotel Road, Kokomlemle<br>Accra</p><p>Dear Sir/Madam,</p>' +
+      '<p><b>RE: AUTHORISATION TO USE THE SMS SENDER ID "' + esc(sid) + '"</b></p>' +
+      '<p>' + name + ' hereby authorises <b>NYANSATEK</b> to register and use the SMS Sender ID <b>' + esc(sid) + '</b> on our behalf through its Hubtel account.</p>' +
+      '<p>NYANSATEK is our appointed provider for the NYANSATEK ' + esc(C.product) + ', which we use to run our ' + (CFG.app === 'church' ? 'organisation' : 'business') + '. The Sender ID will be used only to send messages from ' + name + ' to our own ' + who[0] + ', namely ' + who[1] + '.</p>' +
+      '<p>The Sender ID <b>' + esc(sid) + '</b> stands for ' + name + ' and will not be used for any other organisation, for promotional messages, or by any other party. We take responsibility for the content of messages sent in our name, and we will inform Hubtel in writing if we withdraw this authorisation.</p>' +
+      '<p>We are registered with <span class="blank">[registration body]</span>, registration number <span class="blank">[registration number]</span>. A copy of our registration certificate is attached.</p>' +
+      '<p>For verification, please contact the undersigned on <span class="blank">[phone number]</span>' + (st.phone ? ' or our office on ' + esc(st.phone) : '') + '.</p><p>Yours faithfully,</p>' +
+      '<div class="sig"><div class="line"></div><span class="blank">[Full name]</span><br><span class="blank">[Owner / Managing Director]</span><br>' + name + '</div><div class="stamp">Stamp</div></body></html>');
+  }
 
   async function loadUsers(el) {
     const box = el.querySelector('#ntusers'); if (!box) return;
