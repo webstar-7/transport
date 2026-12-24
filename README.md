@@ -1,7 +1,7 @@
 # NYANSATEK Transport
 
 Seat booking on a seat map, tickets, refunds, trips, printed passenger manifests, routes and vehicles.
-Served at https://webstar-7.github.io/transport/ and sold through https://nyansatek.systems/product-transport.html (GH₵200/month, GH₵2,000/year).
+Served at https://transport.nyansatek.systems/ and sold through https://nyansatek.systems/product-transport.html (GH₵200/month, GH₵2,000/year).
 
 - **Live edition** (default): owners sign in with their email, staff with a username the owner creates in Settings › Users.
   Roles: Station manager (routes, fares, vehicles) and Ticket clerk. A seat can hold only one valid ticket: the database index biz_ticket_seat_idx refuses a second one, even from a clerk who sold it offline.
