@@ -668,7 +668,7 @@
   }
 
   /* ---------------- renewing the plan (same flow as HRMS) ---------------- */
-  function planPrice() { const p = CFG.price || { standard: 500, yearly: 5000 }; return p[org.plan_key] || p.standard; }
+  function planPrice() { const p = CFG.price || { standard: 199, yearly: 1990 }; return p[org.plan_key] || p.standard; }
   let psLoading = null;
   function loadPaystack() {
     if (window.PaystackPop) return Promise.resolve();
