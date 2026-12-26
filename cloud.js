@@ -26,9 +26,22 @@
   const LOCAL_ONLY = { sms: 1 };          // never leaves the device
   const SEP = '\u0001';
   const PLANS = { standard: { label: 'Monthly', per: 'month' }, yearly: { label: 'Yearly', per: 'year' } };
+  /* ---------------- country and currency ----------------
+     Each business keeps its own country and currency (biz_orgs.country / currency). Money in the
+     app is shown in that currency (the kernel's money() reads window.NT_LOC). NYANSATEK's own plan
+     price is always billed in cedis, so the plan card keeps GH\u20B5. Texts go through Hubtel,
+     which is Ghana only, so SMS is switched off for businesses outside Ghana. */
+  const CURRENCIES = { GHS: ['GH\u20B5', 2, 'Ghana cedi'], NGN: ['\u20A6', 2, 'Nigerian naira'], XOF: ['CFA ', 0, 'West African CFA franc'], XAF: ['FCFA ', 0, 'Central African CFA franc'], LRD: ['L$', 2, 'Liberian dollar'], USD: ['$', 2, 'US dollar'] };
+  const COUNTRIES = { GH: ['Ghana', 'GHS', '233'], NG: ['Nigeria', 'NGN', '234'], TG: ['Togo', 'XOF', '228'], CI: ['C\u00F4te d\u2019Ivoire', 'XOF', '225'], CM: ['Cameroon', 'XAF', '237'], LR: ['Liberia', 'USD', '231'] };
+  function applyLoc(o) {
+    const cc = (o && COUNTRIES[o.country]) ? o.country : 'GH';
+    const cur = (o && CURRENCIES[o.currency]) ? o.currency : COUNTRIES[cc][1];
+    window.NT_LOC = { country: cc, currency: cur, s: CURRENCIES[cur][0], d: CURRENCIES[cur][1], dial: COUNTRIES[cc][2] };
+  }
 
   const demo = /(^|[#&?])demo\b/i.test(location.hash + location.search);
   const NTC = (window.NTC = {});
+  NTC.loc = () => window.NT_LOC || { country: 'GH', currency: 'GHS', s: 'GH\u20B5', d: 2, dial: '233' };
   let on = false, sb = null, A = null, C = null, K = null;
   let authUser = null, org = null, me = null, orgs = [];
   let snap = new Map(), outbox = {}, lastRev = 0, flushing = false, pulling = false, pulledRows = 0;
@@ -51,7 +64,7 @@
     diagnostics: [['Results', 'Results-ready notices', 'Sent to the patient (and, if you tick it, the referring doctor) when results are released. They never contain the results.']]
   };
   let smsBusy = false, smsTimer = null, smsStatus = null;
-  NTC.smsOn = () => !!(CFG && AUTO_TEXTS[CFG.app]);
+  NTC.smsOn = () => !!(CFG && AUTO_TEXTS[CFG.app]) && NTC.loc().country === 'GH';
   NTC.smsSender = () => (smsStatus && smsStatus.sender) || 'NYANSATEK';
   NTC.canBulk = () => !!(me && (me.isOwner || me.role === ownerRole()));
   NTC.sms = (to, msg, kind, name) => {
@@ -241,7 +254,7 @@
   NTC.roles = () => [...new Set((C.users || []).map(u => u.role))];
 
   function openOrg(o) {
-    org = o; lsSet('nt-biz-last-' + CFG.app + '-' + authUser.id, o);
+    org = o; applyLoc(o); lsSet('nt-biz-last-' + CFG.app + '-' + authUser.id, o);
     const name = o.display_name || (authUser.user_metadata && authUser.user_metadata.full_name) || authUser.email;
     me = { name, role: o.is_owner ? ownerRole() : o.role, isOwner: o.is_owner, email: authUser.email };
     if (o.usable === false) return screenLocked();
@@ -480,7 +493,8 @@
       '<div class="card"><h3>Your plan</h3><p>' + esc(C.product) + ' \u00B7 ' + esc(plan.label) + ' \u00B7 ' + ghs(planPrice()) + ' per ' + plan.per + '</p><p style="margin-top:6px">' + planLine + '</p>' +
       (org.is_demo ? '<p class="small muted" style="margin-top:8px">This is a demo business for training. It never needs renewing.</p>' : '') +
       (me.isOwner && org.paid_through_date ? '<div style="margin-top:12px"><button class="btn pri" id="ntrenew">Renew now \u00B7 ' + ghs(planPrice()) + '</button></div><p class="small muted" style="margin-top:8px">Paying early adds a full ' + plan.per + ' to your current date.</p>' : '') + '</div>' +
-      (NTC.smsOn() ? '<div class="card" id="ntsms"><h3>Text messages (SMS)</h3>' + K.empty('Loading\u2026') + '</div>' : '') +
+      locCard() +
+      (NTC.smsOn() ? '<div class="card" id="ntsms"><h3>Text messages (SMS)</h3>' + K.empty('Loading\u2026') + '</div>' : (AUTO_TEXTS[CFG.app] ? '<div class="card"><h3>Text messages (SMS)</h3><p class="muted">Texts to your customers are available for businesses in Ghana for now. We\u2019ll switch them on for ' + esc(COUNTRIES[NTC.loc().country][0]) + ' as soon as they\u2019re ready.</p></div>' : '')) +
       '<div class="card"><h3>Your account</h3>' + K.table([{ l: '', k: 'a' }, { l: '', f: r => r.b }], [
         { a: 'Signed in as', b: esc(me.name) }, { a: 'Role', b: esc(me.isOwner ? 'Owner' : me.role) },
         { a: 'Login', b: esc(String(me.email || '').endsWith(STAFF_DOMAIN(CFG.app)) ? me.email.split('@')[0] : me.email) }]).replace(/<thead>.*?<\/thead>/, '') +
@@ -499,9 +513,34 @@
     $('#ntbackup').onclick = () => { const b = new Blob([JSON.stringify({ app: CFG.app, org: org.name, at: new Date().toISOString(), data: S }, null, 1)], { type: 'application/json' }); const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = CFG.app + '-' + new Date().toISOString().slice(0, 10) + '.json'; document.body.appendChild(a); a.click(); a.remove(); };
     if ($('#ntinstall')) $('#ntinstall').onclick = () => K.installApp();
     if (me.isOwner) { $('#ntadd').onclick = addUser; loadUsers(el); }
-    bindLogo(el);
+    bindLogo(el); bindLoc(el);
     if (NTC.smsOn()) paintSms(el);
   };
+  function locCard() {
+    const L = NTC.loc();
+    if (!me.isOwner) return '<div class="card"><h3>Country and currency</h3><p>' + esc(COUNTRIES[L.country][0]) + ' \u00B7 ' + esc(CURRENCIES[L.currency][2]) + ' (' + esc(L.s.trim()) + ')</p><p class="small muted" style="margin-top:6px">Only the owner can change these.</p></div>';
+    const opt = (obj, sel, lab) => Object.keys(obj).map(k => '<option value="' + k + '"' + (k === sel ? ' selected' : '') + '>' + esc(lab(k)) + '</option>').join('');
+    return '<div class="card"><h3>Country and currency</h3><p class="small muted" style="margin-bottom:10px">Prices, payments and reports in the app are shown in this currency.</p><div class="fgrid">' +
+      '<label class="fld"><span>Country</span><select id="s_cc">' + opt(COUNTRIES, L.country, k => COUNTRIES[k][0]) + '</select></label>' +
+      '<label class="fld"><span>Currency</span><select id="s_cur">' + opt(CURRENCIES, L.currency, k => CURRENCIES[k][2] + ' (' + CURRENCIES[k][0].trim() + ')') + '</select></label></div>' +
+      '<p class="small muted" style="margin-top:8px">Changing the currency doesn\u2019t convert amounts you have already entered.</p>' +
+      '<div style="margin-top:12px"><button class="btn pri" id="ntloc">Save country and currency</button></div></div>';
+  }
+  function bindLoc(el) {
+    const cc = el.querySelector('#s_cc'), cu = el.querySelector('#s_cur'), b = el.querySelector('#ntloc');
+    if (!cc || !b) return;
+    cc.onchange = () => { cu.value = COUNTRIES[cc.value][1]; };
+    b.onclick = async () => {
+      const next = { country: cc.value, currency: cu.value };
+      if (org.is_demo) { Object.assign(org, next); applyLoc(org); A.chromeAll(); A.go('settings'); return K.toast('Changed for this device only (demo business)', 'ok'); }
+      b.disabled = true;
+      const { error } = await sb.rpc('biz_set_locale', { p_org: org.id, p_country: next.country, p_currency: next.currency }).then(r => r, e => ({ error: e }));
+      b.disabled = false;
+      if (error) return K.toast(isNetErr(error) ? 'Connect to the internet to change this' : error.message, 'bad');
+      Object.assign(org, next); applyLoc(org); lsSet('nt-biz-last-' + CFG.app + '-' + authUser.id, org);
+      A.chromeAll(); A.go('settings'); K.toast('Saved', 'ok');
+    };
+  }
 
   /* ---------------- logo (receipts, printouts, cards, sidebar) ---------------- */
   NTC.logo = () => { const l = (A && A.getS().settings || {}).logo; return typeof l === 'string' && /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(l) ? l : ''; };

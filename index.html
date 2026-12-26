@@ -349,12 +349,12 @@ const DOW=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
 const fmtDate=s=>{if(!s)return '\u2014';const d=parse(s);return d.getDate()+' '+MON[d.getMonth()]+' '+d.getFullYear();};
 const fmtDay=s=>{const d=parse(s);return DOW[d.getDay()]+' '+d.getDate()+' '+MON[d.getMonth()];};
 const nowTime=()=>{const d=new Date();return pad(d.getHours())+':'+pad(d.getMinutes());};
-const money=n=>'GH\u20B5'+Number(n||0).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});
+const LOC=()=>window.NT_LOC||{s:'GH\u20B5',d:2}; const CURS=()=>LOC().s.trim(); const money=n=>{const c=LOC();return c.s+Number(n||0).toLocaleString('en-US',{minimumFractionDigits:c.d,maximumFractionDigits:c.d});};
 const sum=(a,f)=>a.reduce((s,x)=>s+(f?f(x):x),0);
 const firstName=n=>{n=String(n||'').replace(/^((mr|mrs|ms|dr|pharm|rev|pastor|elder|nurse|madam|hon|prof|deaconess|deacon)\.?\s+)+/i,'');return n.split(/\s+/)[0]||'';};
 const initials=n=>String(n||'?').split(/\s+/).filter(Boolean).slice(0,2).map(w=>w[0]).join('').toUpperCase();
 const hex2rgba=(h,a)=>{const n=parseInt(h.slice(1),16);return 'rgba('+(n>>16)+','+((n>>8)&255)+','+(n&255)+','+a+')';};
-Object.assign(K,{firstName,esc,pad,today,addDays,diffDays,fmtDate,fmtDay,nowTime,money,sum,initials,dstr,parse});
+Object.assign(K,{firstName,esc,pad,today,addDays,diffDays,fmtDate,fmtDay,nowTime,money,sum,initials,dstr,parse,cur:CURS});
 K.rng=seed=>{let s=(seed>>>0)||1;return()=>{s=(s*1664525+1013904223)>>>0;return s/4294967296;};};
 K.pick=(r,arr)=>arr[Math.floor(r()*arr.length)];
 
@@ -964,7 +964,7 @@ const APP_CONFIG={
 
   routes(el){
    K.crud(el,{table:'routes',noun:'route',addLabel:'Add route',search:['from','to'],cols:[{l:'Route',f:r=>'<b>'+esc(rLabel(r))+'</b>'},{l:'Journey time',k:'dur'},{l:'Fare',cls:'num',f:r=>money(r.fare)}],
-    fields:[{k:'from',l:'From',req:1},{k:'to',l:'To',req:1},{k:'fare',l:'Fare (GH\u20B5)',t:'number',step:'0.01',req:1},{k:'dur',l:'Journey time',ph:'e.g. 4h 30m'}]});
+    fields:[{k:'from',l:'From',req:1},{k:'to',l:'To',req:1},{k:'fare',l:'Fare ('+K.cur()+')',t:'number',step:'0.01',req:1},{k:'dur',l:'Journey time',ph:'e.g. 4h 30m'}]});
   },
   vehicles(el){
    K.crud(el,{table:'vehicles',noun:'vehicle',addLabel:'Add vehicle',search:['reg','type'],cols:[{l:'Registration',f:v=>'<b>'+esc(v.reg)+'</b>'},{l:'Type',k:'type'},{l:'Seats',cls:'num',k:'seats'},{l:'Trips scheduled',cls:'num',f:v=>T('trips').filter(t=>t.vehicleId===v.id&&t.date>=today()&&t.status==='scheduled').length}],
