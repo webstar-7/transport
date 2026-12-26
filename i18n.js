@@ -66,9 +66,24 @@
     if (el.tagName === 'INPUT' && /^(submit|button)$/.test(el.type)) { var tv = tr(el.value); if (tv != null) el.value = tv; }
     if (el.tagName === 'OPTION') { var to = tr(el.textContent); if (to != null) el.textContent = to; }
   }
+  // A sentence with bold words or links inside it is translated whole when fr.js has it
+  // (window.NT_FR_HTML, keyed by its English HTML), so the French word order stays right.
+  var RICH = /^(P|LI|H1|H2|H3|H4|TD|LABEL|SPAN|DIV|SMALL)$/, INLINE = /^(B|I|STRONG|EM|A|BR|CODE|U|SMALL|KBD)$/;
+  function rich(el) {
+    if (!RICH.test(el.tagName) || !el.firstElementChild || el.closest('[data-no-translate]')) return;
+    var c, bt = [];
+    for (c = el.firstElementChild; c; c = c.nextElementSibling) { if (c.tagName === 'BUTTON') bt.push(c.outerHTML); else if (!INLINE.test(c.tagName)) return; }
+    // buttons inside the sentence stay as they are: the key and the French mark each one as {btn}
+    var k = el.innerHTML;
+    if (bt.length) { var cl = el.cloneNode(true), bs = cl.querySelectorAll(':scope > button'); for (var j = 0; j < bs.length; j++) bs[j].replaceWith('{btn}'); k = cl.innerHTML; }
+    k = norm(k); var H = window.NT_FR_HTML || {};
+    if (H[k] != null) { var i = 0; el.innerHTML = H[k].replace(/\{btn\}/g, function () { return bt[i++] || ''; }); }
+    else if (window.NT_I18N_MISSING_HTML && /[a-z]{3}/.test(el.textContent)) window.NT_I18N_MISSING_HTML.add(k);
+  }
   function walk(root) {
     if (root.nodeType === 3) return textNode(root);
     if (root.nodeType !== 1) return;
+    if (window.NT_FR_HTML || window.NT_I18N_MISSING_HTML) { rich(root); var rs = root.getElementsByTagName('*'); for (var r = 0; r < rs.length; r++) rich(rs[r]); }
     element(root);
     var els = root.getElementsByTagName('*');
     for (var i = 0; i < els.length; i++) element(els[i]);
@@ -127,7 +142,9 @@
     set: function (l) { try { localStorage.setItem(KEY, l); } catch (e) { /* ignore */ } chosen = l; if (l === 'fr') french(); else if (lang === 'fr') location.reload(); },
     // the business's country, used when the person hasn't chosen
     auto: function (country) { if (!chosen && FR_COUNTRIES[country]) french(); },
-    t: function (s) { return window.NTt(s); }
+    t: function (s) { return window.NTt(s); },
+    // a whole printout (receipt, report) as an HTML string
+    html: function (h) { return lang === 'fr' && dict ? htmlFr(h) : h; }
   };
   if (chosen === 'fr') french();
 })();

@@ -46,6 +46,10 @@ window.NT_FR = {"\" from the list":"» dans la liste","0 characters · 1":"0 car
     [/^(\d+) already departed$/, function (m) { return m[1] + ' déjà parti(s)'; }],
     [/^(\d+) accounts?$/, function (m) { return m[1] + ' compte' + (m[1] > 1 ? 's' : ''); }],
     [/^Members of (.+)$/, function (m, tr) { return 'Membres de ' + (tr(m[1]) || m[1]); }],
+    [/^(Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday), (January|February|March|April|May|June|July|August|September|October|November|December) (\d{1,2}), (\d{4})$/, function (m) {
+      var D = { Monday: 'lundi', Tuesday: 'mardi', Wednesday: 'mercredi', Thursday: 'jeudi', Friday: 'vendredi', Saturday: 'samedi', Sunday: 'dimanche' };
+      var M = { January: 'janvier', February: 'février', March: 'mars', April: 'avril', May: 'mai', June: 'juin', July: 'juillet', August: 'août', September: 'septembre', October: 'octobre', November: 'novembre', December: 'décembre' };
+      return D[m[1]] + ' ' + (m[3] === '1' ? '1er' : m[3]) + ' ' + M[m[2]] + ' ' + m[4]; }],
     [/^Expires in (\d+) days?$/, function (m) { return 'Expire dans ' + m[1] + ' jour' + (m[1] > 1 ? 's' : ''); }],
     [/^(.+) — (for .+)$/, function (m, tr) { var a = tr(m[2]); return a != null ? m[1] + ' — ' + a : null; }],
     [/^(.+?) — (Owner|Administrator|Superintendent|Dispenser|Manager|Front desk|Doctor|Cashier|Clerk|Station manager|Ticket clerk|Accountant|Financial secretary|Secretary|Scientist|Approver|Receptionist|Trainer)$/, function (m, tr) { return m[1] + ' — ' + (tr(m[2]) || m[2]); }],
