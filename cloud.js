@@ -37,6 +37,7 @@
     const cc = (o && COUNTRIES[o.country]) ? o.country : 'GH';
     const cur = (o && CURRENCIES[o.currency]) ? o.currency : COUNTRIES[cc][1];
     window.NT_LOC = { country: cc, currency: cur, s: CURRENCIES[cur][0], d: CURRENCIES[cur][1], dial: COUNTRIES[cc][2] };
+    if (window.NTI18N) window.NTI18N.auto(cc);   // French for Togo, Côte d'Ivoire and Cameroon, unless the person chose
   }
 
   const demo = /(^|[#&?])demo\b/i.test(location.hash + location.search);
@@ -493,7 +494,7 @@
       '<div class="card"><h3>Your plan</h3><p>' + esc(C.product) + ' \u00B7 ' + esc(plan.label) + ' \u00B7 ' + ghs(planPrice()) + ' per ' + plan.per + '</p><p style="margin-top:6px">' + planLine + '</p>' +
       (org.is_demo ? '<p class="small muted" style="margin-top:8px">This is a demo business for training. It never needs renewing.</p>' : '') +
       (me.isOwner && org.paid_through_date ? '<div style="margin-top:12px"><button class="btn pri" id="ntrenew">Renew now \u00B7 ' + ghs(planPrice()) + '</button></div><p class="small muted" style="margin-top:8px">Paying early adds a full ' + plan.per + ' to your current date.</p>' : '') + '</div>' +
-      locCard() +
+      locCard() + langCard() +
       (NTC.smsOn() ? '<div class="card" id="ntsms"><h3>Text messages (SMS)</h3>' + K.empty('Loading\u2026') + '</div>' : (AUTO_TEXTS[CFG.app] ? '<div class="card"><h3>Text messages (SMS)</h3><p class="muted">Texts to your customers are available for businesses in Ghana for now. We\u2019ll switch them on for ' + esc(COUNTRIES[NTC.loc().country][0]) + ' as soon as they\u2019re ready.</p></div>' : '')) +
       '<div class="card"><h3>Your account</h3>' + K.table([{ l: '', k: 'a' }, { l: '', f: r => r.b }], [
         { a: 'Signed in as', b: esc(me.name) }, { a: 'Role', b: esc(me.isOwner ? 'Owner' : me.role) },
@@ -526,7 +527,13 @@
       '<p class="small muted" style="margin-top:8px">Changing the currency doesn\u2019t convert amounts you have already entered.</p>' +
       '<div style="margin-top:12px"><button class="btn pri" id="ntloc">Save country and currency</button></div></div>';
   }
+  function langCard() {
+    const cur = window.NTI18N ? window.NTI18N.get() : 'en';
+    return '<div class="card" data-no-translate><h3>Language \u00B7 Langue</h3><p class="small muted" style="margin-bottom:10px">For this device only. \u00B7 Pour cet appareil uniquement.</p>' +
+      '<div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn' + (cur === 'en' ? ' pri' : '') + '" data-lang="en">English</button><button class="btn' + (cur === 'fr' ? ' pri' : '') + '" data-lang="fr">Fran\u00E7ais</button></div></div>';
+  }
   function bindLoc(el) {
+    el.querySelectorAll('[data-lang]').forEach(b => { b.onclick = () => { if (window.NTI18N) { window.NTI18N.set(b.dataset.lang); A.go('settings'); } }; });
     const cc = el.querySelector('#s_cc'), cu = el.querySelector('#s_cur'), b = el.querySelector('#ntloc');
     if (!cc || !b) return;
     cc.onchange = () => { cu.value = COUNTRIES[cc.value][1]; };

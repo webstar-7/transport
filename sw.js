@@ -1,7 +1,7 @@
 // Lets the app open without internet: the page and its scripts are kept on the device.
 // Pages are fetched fresh when online (so updates arrive straight away) and from the copy when not.
-const CACHE = 'nt-biz-v4';
-const CORE = ['./', './index.html', './cloud.js', 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js'];
+const CACHE = 'nt-biz-v5';
+const CORE = ['./', './index.html', './cloud.js', './fr.js', './i18n.js', 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js'];
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => Promise.all(CORE.map(u => c.add(u).catch(() => {})))).then(() => self.skipWaiting()));
 });
