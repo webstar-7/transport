@@ -17,6 +17,15 @@
    sentence, add it to fr.js.
    ============================================================ */
 (function () {
+
+  // The page is already in French: stop the browser's own translator (Chrome's "always translate French")
+  // from turning it back into rough English on top of ours.
+  function noBrowserTranslate() {
+    document.documentElement.setAttribute("translate", "no");
+    if (!document.querySelector('meta[name="google"][content="notranslate"]')) {
+      var m = document.createElement("meta"); m.name = "google"; m.content = "notranslate"; document.head.appendChild(m);
+    }
+  }
   var KEY = 'nt_lang', FR_COUNTRIES = { TG: 1, CI: 1, CM: 1 };
   var q = /[?&#]lang=(en|fr)\b/.exec(location.search + location.hash);
   try { if (q) localStorage.setItem(KEY, q[1]); } catch (e) { /* private mode */ }
@@ -91,7 +100,7 @@
     while ((n = w.nextNode())) textNode(n);
   }
   function run() {
-    document.documentElement.lang = 'fr';
+    document.documentElement.lang = 'fr'; noBrowserTranslate();
     var tt = tr(document.title); if (tt != null) document.title = tt;
     walk(document.body);
     if (obs) return;
