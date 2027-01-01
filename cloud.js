@@ -139,6 +139,19 @@
     stampNew(tbl); const want = id || NTC.branchId();
     return rows.filter(x => NTC.branchOf(x) === want);
   };
+  // numbers people read out or scan must differ between branches: DX-0001 at Main, DX2-0001 at the next branch
+  NTC.prefix = p => { const i = NTC.multi() ? brs().findIndex(b => b.id === NTC.branchId()) : 0; return i > 0 ? p.replace(/-$/, '') + (i + 1) + '-' : p; };
+  // reports: each branch on its own, then the total (owners with more than one branch).
+  // cols: [{ k, l, m: money }], row(branch) -> { k: number }
+  NTC.branchTable = (title, cols, row, note) => {
+    if (!NTC.multi() || !NTC.isOwner()) return '';
+    const here = NTC.branchId(), rows = brs().map(b => Object.assign({ n: b.name, here: b.id === here }, row(b))), tot = { tot: 1 };
+    cols.forEach(c => { tot[c.k] = rows.reduce((t, x) => t + (Number(x[c.k]) || 0), 0); });
+    return '<div class="card tc" style="margin-bottom:16px"><h3 style="padding:14px 16px 0">' + esc(title) + '</h3>' +
+      K.table([{ l: 'Branch', f: x => x.tot ? '<b>All branches</b>' : '<b data-no-translate>' + esc(x.n) + '</b>' + (x.here ? ' ' + K.badge('Working here', 'info') : '') }]
+        .concat(cols.map(c => ({ l: c.l, cls: 'num', f: x => { const v = c.m ? K.money(x[c.k]) : x[c.k]; return x.tot ? '<b>' + v + '</b>' : v; } }))), rows.concat([tot])) +
+      (note ? '<p class="small muted" style="padding:10px 16px 14px">' + esc(note) + '</p>' : '') + '</div>';
+  };
   const branchLapsed = b => !!(b && !b.is_main && b.paid_through_date && daysLeft(b.paid_through_date) < -7);
   const branchKey = () => 'nt-biz-branch-' + org.id;
   function settleBranch() {
@@ -387,6 +400,35 @@
   };
 
   /* ---------------- sync ---------------- */
+  // Two people can work on the same record at once (a centre takes the payment while the lab types the results).
+  // For the tables an app lists in APP_CONFIG.mergeTables, both sets of changes are kept: each change waiting to go up
+  // remembers the version it started from (base), and is merged with what other devices saved since.
+  // For everything else the last change wins, as always.
+  const merges = tbl => !!(C && C.mergeTables && C.mergeTables.includes(tbl));
+  const isObj = x => !!x && typeof x === 'object' && !Array.isArray(x);
+  const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+  const idOf = x => (isObj(x) ? (x.id != null ? x.id : x.tid) : undefined);
+  function merge3(base, ours, theirs) {
+    if (same(ours, theirs) || same(theirs, base)) return ours;
+    if (same(ours, base)) return theirs;
+    if (isObj(ours) && isObj(theirs)) {
+      const b = isObj(base) ? base : {}, out = {};
+      new Set(Object.keys(theirs).concat(Object.keys(ours))).forEach(k => { const v = merge3(b[k], ours[k], theirs[k]); if (v !== undefined) out[k] = v; });
+      return out;
+    }
+    if (Array.isArray(ours) && Array.isArray(theirs)) {
+      const b = Array.isArray(base) ? base : [], n = b.length;
+      // lists are merged only when both still start with the same entries; otherwise one side replaced the list
+      if (ours.length < n || theirs.length < n || b.some((x, i) => !isObj(x) || idOf(ours[i]) !== idOf(x) || idOf(theirs[i]) !== idOf(x))) return ours;
+      const tail = theirs.slice(n), seen = new Set(tail.map(x => JSON.stringify(x))), ids = new Set(tail.map(idOf).filter(x => x != null));
+      return b.map((x, i) => merge3(x, ours[i], theirs[i])).concat(tail, ours.slice(n).filter(x => !seen.has(JSON.stringify(x)) && !ids.has(idOf(x))));
+    }
+    return ours;
+  }
+  // keep the same object when a record changes, so an open window goes on working with the live record
+  function setRow(row, data) { Object.keys(row).forEach(k => { delete row[k]; }); return Object.assign(row, data); }
+  // a change reached the server; if the record was changed again meanwhile, that newer change now starts from this version
+  function sentOk(k, v) { if (outbox[k] === v) delete outbox[k]; else if (outbox[k] && merges(v.tbl)) outbox[k].base = JSON.stringify(v.data); }
   const cacheKey = () => 'nt-biz-cache-' + org.id;
   function collect(opening) {
     const S = A.getS(), m = new Map();
@@ -411,7 +453,7 @@
     if (!org || !A.getS()) return;
     const cur = collect();
     cur.forEach((json, k) => {
-      if (snap.get(k) !== json) { const [tbl, id] = k.split(SEP); outbox[k] = { tbl, id, data: JSON.parse(json), deleted: false }; }
+      if (snap.get(k) !== json) { const [tbl, id] = k.split(SEP); const was = outbox[k]; outbox[k] = { tbl, id, data: JSON.parse(json), deleted: false }; if (merges(tbl)) outbox[k].base = was ? was.base : snap.get(k); }
     });
     snap.forEach((json, k) => {
       if (!cur.has(k)) { const [tbl, id] = k.split(SEP); outbox[k] = { tbl, id, data: {}, deleted: true }; }
@@ -430,6 +472,7 @@
     if (flushing || !org || !Object.keys(outbox).length) { paintStatus(); return; }
     flushing = true; paintStatus();
     try {
+      if (Object.keys(outbox).some(k => merges(outbox[k].tbl))) await pull();      // merge with other devices' changes before sending ours
       while (Object.keys(outbox).length) {
         const keys = Object.keys(outbox).slice(0, 200);
         const sent = keys.map(k => outbox[k]);
@@ -442,11 +485,11 @@
             const r = await sb.from('biz_records').upsert([rows[i]], { onConflict: 'org_id,tbl,id' });
             if (r.error && isNetErr(r.error)) { netState = 'offline'; break; }
             if (r.error) { K.toast(/biz_ticket_seat/.test(r.error.message) ? 'That seat was already sold on another device. The ticket was cancelled: choose another seat or give the money back.' : 'Could not save a change: ' + r.error.message, 'bad'); await restore(keys[i]); }
-            if (outbox[keys[i]] === sent[i]) delete outbox[keys[i]];
+            if (r.error) { if (outbox[keys[i]] === sent[i]) delete outbox[keys[i]]; } else sentOk(keys[i], sent[i]);
           }
           if (netState === 'offline') break;
         } else {
-          keys.forEach((k, i) => { if (outbox[k] === sent[i]) delete outbox[k]; });
+          keys.forEach((k, i) => sentOk(k, sent[i]));
         }
         netState = 'ok';
       }
@@ -471,6 +514,7 @@
           .eq('org_id', org.id).gt('rev', from).order('rev', { ascending: true }).limit(1000);
         if (error) { ok = false; netState = isNetErr(error) ? 'offline' : 'error'; break; }
         pulledRows += data.length;
+        if (data.length && diffTimer) diffNow();           // something was entered a moment ago: note it before it can be replaced
         if (apply(data)) changed = true;
         data.forEach(r => { if (r.rev > lastRev) lastRev = r.rev; });
         if (data.length < 1000) break;
@@ -492,7 +536,17 @@
     };
     rows.forEach(r => {
       const k = r.tbl + SEP + r.id;
-      if (outbox[k] && !force) return;                   // our own newer change wins until it is sent
+      if (outbox[k] && !force) {                         // our own newer change wins until it is sent...
+        const ob = outbox[k], theirs = JSON.stringify(r.data);
+        if (!merges(r.tbl) || ob.deleted || r.deleted || !ob.base || theirs === ob.base) return;
+        const i0 = indexOf(r.tbl).get(String(r.id)); if (i0 === undefined) return;
+        const merged = merge3(JSON.parse(ob.base), ob.data, r.data);      // ...or is merged with theirs
+        if (C.onMerge) C.onMerge(r.tbl, merged);
+        setRow(S.t[r.tbl][i0], JSON.parse(JSON.stringify(merged)));
+        const now = JSON.stringify(S.t[r.tbl][i0]); snap.set(k, now); changed = true;
+        if (now === theirs) delete outbox[k]; else outbox[k] = { tbl: r.tbl, id: r.id, data: JSON.parse(now), deleted: false, base: theirs };
+        return;
+      }
       if (r.tbl === '_settings') {
         if (r.deleted) return;
         const json = JSON.stringify(r.data);
@@ -509,7 +563,7 @@
       }
       const json = JSON.stringify(r.data);
       if (snap.get(k) === json && i !== undefined) return;
-      if (i !== undefined) S.t[r.tbl][i] = r.data; else { S.t[r.tbl].push(r.data); m.set(String(r.id), S.t[r.tbl].length - 1); }
+      if (i !== undefined) setRow(S.t[r.tbl][i], r.data); else { S.t[r.tbl].push(r.data); m.set(String(r.id), S.t[r.tbl].length - 1); }
       snap.set(k, json); changed = true;
     });
     if (changed && C.onData) { try { C.onData(); } catch (e) { console.error(e); } }   // the app's own worked-out figures (e.g. stock)

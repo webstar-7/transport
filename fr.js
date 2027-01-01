@@ -9,6 +9,11 @@ window.NT_FR = {"\" from the list":"» dans la liste","0 characters · 1":"0 car
   var pl = function (n, one, many) { return n + ' ' + (Number(n) > 1 ? many : one); };
   window.NT_FR_PATTERNS = (window.NT_FR_PATTERNS || []).concat([
     // branches
+    [/^From (.+)$/, function (m) { return 'De ' + m[1]; }],
+    [/^Price at this branch \((.+?)\)( \*)?$/, function (m) { return 'Prix dans cette succursale (' + m[1] + ')' + (m[2] || ''); }],
+    [/^In stock here: (.+)$/, function (m) { return 'En stock ici : ' + m[1]; }],
+    [/^Send to branch — (.+)$/, function (m) { return 'Envoyer à une succursale — ' + m[1]; }],
+    [/^Two requests have the number (.+)\. Search by the patient’s name\.$/, function (m) { return 'Deux demandes portent le numéro ' + m[1] + '. Cherchez par le nom du patient.'; }],
     [/^Paid until (.+)$/, function (m) { return 'Payée jusqu’au ' + dates(m[1]); }],
     [/^(.+) is paused$/, function (m) { return m[1] + ' est en pause'; }],
     [/^Normal price (.+)$/, function (m) { return 'Prix normal ' + m[1]; }],
