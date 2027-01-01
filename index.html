@@ -404,7 +404,7 @@ K.save=save;
 K.T=n=>{if(!S.t[n])S.t[n]=[];return S.t[n];};
 K.uid=p=>(p||'x')+(window.NTC&&NTC.on()?NTC.rid():(++S.seq));
 K.get=(n,id)=>K.T(n).find(r=>r.id===id);
-K.add=(n,row)=>{row.id=row.id||K.uid(n[0]);K.T(n).push(row);save();return row;};
+K.add=(n,row)=>{row.id=row.id||K.uid(n[0]);if(window.NTC&&NTC.tag)NTC.tag(n,row);K.T(n).push(row);save();return row;};
 K.upd=(n,id,patch)=>{const r=K.get(n,id);if(r)Object.assign(r,patch);save();return r;};
 K.del=(n,id)=>{S.t[n]=K.T(n).filter(r=>r.id!==id);save();};
 K.code=(prefix,table,field)=>{

@@ -9,6 +9,7 @@ window.NT_FR = {"\" from the list":"» dans la liste","0 characters · 1":"0 car
   var pl = function (n, one, many) { return n + ' ' + (Number(n) > 1 ? many : one); };
   window.NT_FR_PATTERNS = (window.NT_FR_PATTERNS || []).concat([
     // branches
+    [/^Members who joined at (.+?)( \(\d+\))?$/, function (m) { return 'Membres inscrits à ' + m[1] + (m[2] || ''); }],
     [/^From (.+)$/, function (m) { return 'De ' + m[1]; }],
     [/^Price at this branch \((.+?)\)( \*)?$/, function (m) { return 'Prix dans cette succursale (' + m[1] + ')' + (m[2] || ''); }],
     [/^In stock here: (.+)$/, function (m) { return 'En stock ici : ' + m[1]; }],

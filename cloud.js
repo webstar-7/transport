@@ -132,6 +132,8 @@
   }
   // tag everything entered so far; call it before reading per-branch tables directly (branchRows does it itself)
   NTC.stamp = () => { if (NTC.multi()) C.branchTables.forEach(stampNew); };
+  // the app's K.add calls this, so a receipt or text made straight away names the right branch
+  NTC.tag = (tbl, row) => { if (NTC.multi() && perBranch(tbl) && !row.branch_id) row.branch_id = NTC.branchId(); };
   // the rows of one branch (the current one unless another is given); shared tables come back whole
   NTC.branchRows = (tbl, id) => {
     const rows = (K || window.K).T(tbl);
