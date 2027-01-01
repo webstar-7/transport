@@ -11,6 +11,9 @@
    Opening the page with #demo runs the old sample edition instead (data stays
    in this browser), which is what marketers show customers.
 
+   Branches: an app that can work with several branches lists its per-branch tables in
+   APP_CONFIG.branchTables and reads them with NTC.branchRows(tbl). See "branches" below.
+
    window.NT_CLOUD = { app, product, buyUrl, price } is set by each app before
    this file loads. The engine calls NTC.boot(api) from K.start.
    ===================================================================== */
@@ -104,6 +107,69 @@
     return error ? null : data;
   }
   NTC.refresh = () => (org ? Promise.all([flush(), pull()]) : Promise.resolve());   // catch up now (e.g. before selling a seat)                  // SMS from the cloud editions comes later
+
+  /* ---------------- branches (docs/PLAN-branches.md in nyansatek-systems, Stage B) ----------------
+     Every business has a Main branch; extra ones are bought in Settings > Branches. Staff work at their own
+     branch, owners pick one at the top (remembered on this device). New rows of the app's per-branch tables
+     (APP_CONFIG.branchTables) carry branch_id; a row without one belongs to Main. Nothing changes for a
+     business with one branch: no picker, and rows aren't tagged. */
+  let branchId = null, pollN = 0;
+  const brs = () => (org && Array.isArray(org.branches) ? org.branches : []);
+  const mainBranch = () => brs().find(b => b.is_main) || null;
+  const mainId = () => (mainBranch() || {}).id || null;
+  const perBranch = tbl => !!(C && C.branchTables && C.branchTables.includes(tbl));
+  NTC.multi = () => on && !!(C && C.branchTables) && brs().length > 1;
+  NTC.isOwner = () => !!(me && me.isOwner);
+  NTC.branches = () => brs().slice();                                  // Main first, then in the order they were added
+  NTC.branch = () => brs().find(b => b.id === branchId) || mainBranch();
+  NTC.branchId = () => (NTC.branch() || {}).id || null;
+  NTC.branchName = id => (brs().find(b => b.id === id) || {}).name || '';
+  NTC.branchOf = row => (row && row.branch_id) || mainId();
+  // rows made since the last save belong to the branch being worked in
+  function stampNew(tbl) {
+    const id = NTC.branchId(); if (!id) return;
+    ((A.getS().t || {})[tbl] || []).forEach(row => { if (row && typeof row === 'object' && !row.branch_id && !(row.id != null && snap.has(tbl + SEP + row.id))) row.branch_id = id; });
+  }
+  // tag everything entered so far; call it before reading per-branch tables directly (branchRows does it itself)
+  NTC.stamp = () => { if (NTC.multi()) C.branchTables.forEach(stampNew); };
+  // the rows of one branch (the current one unless another is given); shared tables come back whole
+  NTC.branchRows = (tbl, id) => {
+    const rows = (K || window.K).T(tbl);
+    if (!NTC.multi() || !perBranch(tbl)) return rows;
+    stampNew(tbl); const want = id || NTC.branchId();
+    return rows.filter(x => NTC.branchOf(x) === want);
+  };
+  const branchLapsed = b => !!(b && !b.is_main && b.paid_through_date && daysLeft(b.paid_through_date) < -7);
+  const branchKey = () => 'nt-biz-branch-' + org.id;
+  function settleBranch() {
+    const saved = me.isOwner ? lsGet(branchKey()) : org.branch_id;
+    branchId = (brs().find(b => b.id === saved) || mainBranch() || {}).id || null;
+  }
+  function switchBranch(id) {
+    diffNow();                                                       // what was just entered stays with the branch it was entered at
+    branchId = id; lsSet(branchKey(), id); A.go(A.cur());
+  }
+  // pick up new, renamed or renewed branches, and a staff member moved to another branch, without signing in again
+  async function refreshBranches() {
+    const o = org; if (!o || !C.branchTables) return;
+    const { data, error } = await sb.rpc('biz_my_orgs', { p_app: CFG.app }).then(r => r, e => ({ error: e }));
+    const f = !error && (data || []).find(x => x.id === o.id);
+    if (!f || org !== o) return;
+    const was = JSON.stringify([o.branches, o.branch_id]);
+    if (JSON.stringify([f.branches, f.branch_id]) === was) { checkPaused(); return; }
+    diffNow();
+    o.branches = f.branches; o.branch_id = f.branch_id; settleBranch();
+    lsSet('nt-biz-last-' + CFG.app + '-' + authUser.id, o);
+    if (!checkPaused()) rerender();
+  }
+  function checkPaused() {
+    if (!NTC.multi() || me.isOwner || !branchLapsed(NTC.branch())) return false;
+    diffNow(); flush(); clearInterval(pollTimer); screenPaused(); return true;
+  }
+  function screenPaused() {
+    screenMessage(NTC.branch().name + ' is paused', 'This branch\u2019s subscription has ended. Ask the owner to renew it in Settings \u203A Branches. Its records are safe.',
+      [{ l: 'Try again', cls: 'pri', fn: () => afterSignIn(authUser, true) }, { l: 'Sign out', fn: NTC.signOut }]);
+  }
 
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m]));
   const ghs = n => 'GH\u20B5' + Number(n).toLocaleString('en-GH');
@@ -259,12 +325,14 @@
     const name = o.display_name || (authUser.user_metadata && authUser.user_metadata.full_name) || authUser.email;
     me = { name, role: o.is_owner ? ownerRole() : o.role, isOwner: o.is_owner, email: authUser.email };
     if (o.usable === false) return screenLocked();
+    settleBranch();
+    if (NTC.multi() && !me.isOwner && branchLapsed(NTC.branch())) return screenPaused();
     const cache = lsGet(cacheKey());
     let S;
     if (cache && cache.S) { S = cache.S; outbox = cache.outbox || {}; lastRev = cache.rev || 0; }
     else { S = blankState(); outbox = {}; lastRev = 0; }
     A.setS(S); A.setUser(me);
-    snap = collect();
+    snap = collect(true);
     Object.keys(outbox).forEach(k => { const v = outbox[k]; if (v.deleted) snap.delete(k); });
     const first = !cache; pulledRows = 0;
     if (first) {
@@ -294,7 +362,7 @@
   function enterApp() {
     A.enter();
     clearInterval(pollTimer);
-    pollTimer = setInterval(() => { flush(); pull(); NTC.smsFlush(); }, 20000);
+    pollTimer = setInterval(() => { flush(); pull(); NTC.smsFlush(); if (++pollN % 15 === 0) refreshBranches(); }, 20000);
     loadSmsStatus(); setTimeout(NTC.smsFlush, 1500);
   }
   function screenLocked() {
@@ -320,8 +388,9 @@
 
   /* ---------------- sync ---------------- */
   const cacheKey = () => 'nt-biz-cache-' + org.id;
-  function collect() {
+  function collect(opening) {
     const S = A.getS(), m = new Map();
+    if (!opening) NTC.stamp();
     m.set('_settings' + SEP + 'org', JSON.stringify(S.settings || {}));
     Object.keys(S.t || {}).forEach(tbl => {
       if (LOCAL_ONLY[tbl] || !Array.isArray(S.t[tbl])) return;
@@ -443,6 +512,7 @@
       if (i !== undefined) S.t[r.tbl][i] = r.data; else { S.t[r.tbl].push(r.data); m.set(String(r.id), S.t[r.tbl].length - 1); }
       snap.set(k, json); changed = true;
     });
+    if (changed && C.onData) { try { C.onData(); } catch (e) { console.error(e); } }   // the app's own worked-out figures (e.g. stock)
     return changed;
   }
   // redraw with other devices' changes, unless someone is typing or a window is open
@@ -451,6 +521,7 @@
     if (document.getElementById('app').hidden) return;
     if (document.getElementById('modal-root').children.length) return;
     if (a && /INPUT|TEXTAREA|SELECT/.test(a.tagName)) return;
+    if (K.hold && K.hold()) return;                      // a half-finished sale or form would be lost
     const y = window.scrollY;
     A.go(A.cur()); window.scrollTo(0, y);
   }
@@ -473,6 +544,14 @@
     if (net) net.outerHTML = chip; else t.querySelector('.r') && t.querySelector('.r').insertAdjacentHTML('afterbegin', chip);
     const r = t.querySelector('.r');   // the demo's SMS credit counter does not apply here
     if (r) [...r.children].forEach(c => { if (c.id !== 'ntsync' && /SMS/i.test(c.textContent)) c.remove(); });
+    if (org && NTC.multi()) {
+      const cb = NTC.branch();
+      if (r) r.insertAdjacentHTML('afterbegin', me.isOwner
+        ? '<label style="display:flex;align-items:center;gap:7px;font-size:13.5px"><span class="muted">Branch</span><select id="ntbranch" data-no-translate aria-label="Branch" style="width:auto;max-width:200px;padding:5px 8px">' + brs().map(x => '<option value="' + x.id + '"' + (x.id === cb.id ? ' selected' : '') + '>' + esc(x.name) + '</option>').join('') + '</select></label>'
+        : '<span class="chip"><span>Branch</span> <b data-no-translate>' + esc(cb.name) + '</b></span>');
+      const pick = document.getElementById('ntbranch'); if (pick) pick.onchange = () => switchBranch(pick.value);
+      if (me.isOwner && branchLapsed(cb)) t.insertAdjacentHTML('beforeend', '<div class="small" style="flex-basis:100%;color:var(--bad);background:var(--bad-bg);padding:8px 12px;border-radius:8px">This branch\u2019s subscription has ended and its staff are paused. Renew it in Settings \u203A Branches.</div>');
+    }
     const b = document.getElementById('ntsync'); if (b) b.onclick = e => { e.stopPropagation(); flush(); pull(); };
     paintStatus();
   };
@@ -494,7 +573,7 @@
       '<div class="card"><h3>Your plan</h3><p>' + esc(C.product) + ' \u00B7 ' + esc(plan.label) + ' \u00B7 ' + ghs(planPrice()) + ' per ' + plan.per + '</p><p style="margin-top:6px">' + planLine + '</p>' +
       (org.is_demo ? '<p class="small muted" style="margin-top:8px">This is a demo business for training. It never needs renewing.</p>' : '') +
       (me.isOwner && org.paid_through_date ? '<div style="margin-top:12px"><button class="btn pri" id="ntrenew">Renew now \u00B7 ' + ghs(planPrice()) + '</button></div><p class="small muted" style="margin-top:8px">Paying early adds a full ' + plan.per + ' to your current date.</p>' : '') + '</div>' +
-      locCard() + langCard() +
+      (C.branchTables && me.isOwner ? '<div class="card" id="ntbranches"></div>' : '') + locCard() + langCard() +
       (NTC.smsOn() ? '<div class="card" id="ntsms"><h3>Text messages (SMS)</h3>' + K.empty('Loading\u2026') + '</div>' : (AUTO_TEXTS[CFG.app] ? '<div class="card"><h3>Text messages (SMS)</h3><p class="muted">Texts to your customers are available for businesses in Ghana for now. We\u2019ll switch them on for ' + esc(COUNTRIES[NTC.loc().country][0]) + ' as soon as they\u2019re ready.</p></div>' : '')) +
       '<div class="card"><h3>Your account</h3>' + K.table([{ l: '', k: 'a' }, { l: '', f: r => r.b }], [
         { a: 'Signed in as', b: esc(me.name) }, { a: 'Role', b: esc(me.isOwner ? 'Owner' : me.role) },
@@ -509,14 +588,100 @@
     if ($('#ntrenew')) $('#ntrenew').onclick = renewPlan;
     if ($('#ntpw')) $('#ntpw').onclick = changeMyPassword;
     if ($('#ntreset')) $('#ntreset').onclick = () => K.confirm('Put back the original sample business? Everything entered in this demo by anyone will be replaced.', 'Reset demo data', () => {
-      const S2 = A.getS(); S2.t = C.seed(K) || {}; S2.t.sms = []; S2.settings.org = org.name; NTC.changed(true); A.chromeAll(); A.go('dashboard'); K.toast('Demo data reset', 'ok'); }, 'bad');
+      const S2 = A.getS(); S2.t = C.seed(K) || {}; S2.t.sms = []; S2.settings.org = org.name; const at = branchId; branchId = mainId(); NTC.changed(true); branchId = at; A.chromeAll(); A.go('dashboard'); K.toast('Demo data reset', 'ok'); }, 'bad');
     if ($('#ntswitch')) $('#ntswitch').onclick = () => { diffNow(); afterSignIn(authUser, true); };
     $('#ntbackup').onclick = () => { const b = new Blob([JSON.stringify({ app: CFG.app, org: org.name, at: new Date().toISOString(), data: S }, null, 1)], { type: 'application/json' }); const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = CFG.app + '-' + new Date().toISOString().slice(0, 10) + '.json'; document.body.appendChild(a); a.click(); a.remove(); };
     if ($('#ntinstall')) $('#ntinstall').onclick = () => K.installApp();
     if (me.isOwner) { $('#ntadd').onclick = addUser; loadUsers(el); }
-    bindLogo(el); bindLoc(el);
+    bindLogo(el); bindLoc(el); paintBranches(el);
     if (NTC.smsOn()) paintSms(el);
   };
+  /* ---------------- settings: branches ----------------
+     An extra branch costs 80% of the app's price. The server (add-branch.js) quotes it, the owner pays with
+     Paystack, and the server checks the payment before it opens or renews the branch. */
+  const fmtLocal = l => { const c = CURRENCIES[l.currency] || [l.currency + ' ', 0]; return c[0] + Number(l.amount).toLocaleString('en-US'); };
+  let quotes = {};
+  async function branchApi(body) {
+    const res = await fetch(BILLING_API + '/add-branch', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(Object.assign({ product: CFG.app, tenantId: org.id }, body)) });
+    const j = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(j.error || 'Something went wrong');
+    return j;
+  }
+  function paintBranches(el) {
+    const box = el.querySelector('#ntbranches'); if (!box) return;
+    const cb = NTC.branch() || {};
+    box.innerHTML = '<h3>Branches</h3><p class="small muted" style="margin-bottom:10px">Run more than one location from one account. Each branch keeps its own records and staff, and you see every branch and the total.</p>' +
+      K.table([
+        { l: 'Branch', f: b => '<b data-no-translate>' + esc(b.name) + '</b>' + (NTC.multi() && b.id === cb.id ? ' ' + K.badge('Working here', 'info') : '') +
+          '<span class="sub2">' + (b.is_main ? 'Included in your plan' : b.paid_through_date ? 'Paid until ' + fmtD(b.paid_through_date) : '') + '</span>' +
+          (b.is_main || !b.paid_through_date ? '' : branchLapsed(b) ? K.badge('Ended', 'bad') : daysLeft(b.paid_through_date) <= 3 ? K.badge('Due', 'warn') : '') },
+        { l: '', cls: 'acts', f: b => '<button class="btn sm" data-br="' + b.id + '" data-a="name">Rename</button>' + (b.is_main || org.is_demo ? '' : ' <button class="btn sm" data-br="' + b.id + '" data-a="renew">Renew</button>') }
+      ], brs(), { empty: 'Connect to the internet to see your branches' }) +
+      (org.is_demo ? '<p class="small muted" style="margin-top:10px">Branches can\u2019t be bought in a demo business.</p>'
+        : '<p class="small" id="ntbprice" style="margin:12px 0">Loading the price\u2026</p><button class="btn pri" id="ntbadd" disabled>Add a branch</button>');
+    box.onclick = e => {
+      const b = e.target.closest('[data-br]'); if (!b) return;
+      const br = brs().find(x => x.id === b.dataset.br); if (!br) return;
+      if (b.dataset.a === 'name') renameBranch(br); else renewBranch(br);
+    };
+    const add = box.querySelector('#ntbadd'); if (!add) return;
+    add.onclick = addBranch;
+    Promise.all([branchApi({ mode: 'quote', cycle: 'monthly' }), branchApi({ mode: 'quote', cycle: 'yearly' })]).then(([m, y]) => {
+      quotes = { monthly: m, yearly: y }; add.disabled = false;
+      const p = box.querySelector('#ntbprice'); if (p) p.innerHTML = '<span>Each extra branch:</span> <b>' + esc(fmtLocal(m.local)) + ' per month</b> <span>or</span> <b>' + esc(fmtLocal(y.local)) + ' per year</b>';
+    }).catch(() => { const p = box.querySelector('#ntbprice'); if (p) p.textContent = 'Could not load the branch price. Check your internet connection.'; });
+  }
+  const cycleOpts = () => [{ v: 'monthly', l: fmtLocal(quotes.monthly.local) + ' per month' }, { v: 'yearly', l: fmtLocal(quotes.yearly.local) + ' per year' }];
+  function addBranch() {
+    K.formModal({ title: 'Add a branch', fields: [
+      { k: 'name', l: 'Branch name', req: 1, w: 'full', ph: 'e.g. Airport, Adum, Tema Comm. 1' },
+      { k: 'cycle', l: 'Pay', t: 'select', opts: cycleOpts(), blank: false, w: 'full' }
+    ], saveLabel: 'Pay and add branch', onSave: v => {
+      const name = v.name.replace(/\s+/g, ' ').trim();
+      if (name.length < 2 || name.length > 60) { K.toast('Branch names must be 2 to 60 characters', 'bad'); return false; }
+      if (brs().some(b => b.name.toLowerCase() === name.toLowerCase())) { K.toast('You already have a branch with that name', 'bad'); return false; }
+      payBranch({ cycle: v.cycle, branchName: name }, 'The new branch is ready. Choose it at the top to work there, and put its staff there under Users.');
+    } });
+  }
+  function renewBranch(b) {
+    if (!quotes.monthly) return K.toast('Connect to the internet to renew', 'bad');
+    K.formModal({ title: 'Renew ' + b.name, values: { cycle: b.plan_cycle || 'monthly' }, fields: [{ k: 'cycle', l: 'Pay', t: 'select', opts: cycleOpts(), blank: false, w: 'full' }],
+      saveLabel: 'Pay and renew', onSave: v => { payBranch({ cycle: v.cycle, branchId: b.id }, 'The branch has been renewed.'); } });
+  }
+  async function payBranch(body, done) {
+    try { await loadPaystack(); } catch (e) { return K.toast(e.message, 'bad'); }
+    window.PaystackPop.setup({
+      key: PAYSTACK_KEY, email: authUser.email, amount: quotes[body.cycle].amountPesewas, currency: 'GHS', channels: ['mobile_money', 'card'],
+      ref: 'MAN-BR-' + CFG.app + '-' + org.id + '-' + Date.now(), metadata: { product: CFG.app, tenantId: org.id, branch: body.branchName || body.branchId },
+      callback: res => { confirmBranch(Object.assign({ mode: 'pay', reference: res.reference }, body), done); },
+      onClose: () => {}
+    }).openIframe();
+  }
+  async function confirmBranch(body, done) {
+    for (let i = 0; i < 4; i++) {                                      // the money is paid: a dropped connection shouldn't lose the branch
+      try {
+        await branchApi(body); await refreshBranches(); A.go('settings');
+        return K.modal({ title: 'Payment received', body: '<p>' + esc(done) + '</p>', buttons: [{ l: 'Done', cls: 'pri' }] });
+      } catch (e) { if (i < 3) await new Promise(ok => setTimeout(ok, 2500)); }
+    }
+    K.modal({ title: 'We could not confirm that payment', body: '<p>If you were charged, call NYANSATEK on ' + SUPPORT_PHONE + ' and quote:</p><p style="margin-top:8px" data-no-translate><b>' + esc(body.reference) + '</b></p>', buttons: [{ l: 'Close', cls: 'pri' }] });
+  }
+  function renameBranch(b) {
+    K.formModal({ title: 'Rename branch', values: { name: b.name }, fields: [{ k: 'name', l: 'Branch name', req: 1, w: 'full' }], onSave: (v, w) => {
+      sb.rpc('biz_rename_branch', { p_branch: b.id, p_name: v.name }).then(r => r, e => ({ error: e })).then(async ({ error }) => {
+        if (error) return K.toast(isNetErr(error) ? 'No internet connection' : error.message, 'bad');
+        w.remove(); await refreshBranches(); A.go('settings'); K.toast('Saved', 'ok');
+      });
+      return false;
+    } });
+  }
+  const branchField = () => (NTC.multi() ? [{ k: 'branch', l: 'Branch', t: 'select', opts: brs().map(b => ({ v: b.id, l: b.name })), blank: false }] : []);
+  async function setStaffBranch(userId, id) {
+    if (!NTC.multi() || !id) return;
+    const { error } = await sb.rpc('biz_set_member_branch', { p_org: org.id, p_user: userId, p_branch: id === mainId() ? null : id });
+    if (error) throw new Error(isNetErr(error) ? 'No internet connection' : error.message);
+  }
+
   function locCard() {
     const L = NTC.loc();
     if (!me.isOwner) return '<div class="card"><h3>Country and currency</h3><p>' + esc(COUNTRIES[L.country][0]) + ' \u00B7 ' + esc(CURRENCIES[L.currency][2]) + ' (' + esc(L.s.trim()) + ')</p><p class="small muted" style="margin-top:6px">Only the owner can change these.</p></div>';
@@ -643,14 +808,15 @@
 
   async function loadUsers(el) {
     const box = el.querySelector('#ntusers'); if (!box) return;
-    const { data, error } = await sb.from('biz_members').select('user_id,display_name,username,email,role,is_owner,active').eq('org_id', org.id).order('created_at');
+    const { data, error } = await sb.from('biz_members').select('user_id,display_name,username,email,role,is_owner,active,branch_id').eq('org_id', org.id).order('created_at');
     if (error) { box.innerHTML = K.empty('Could not load users', isNetErr(error) ? 'Connect to the internet to manage users.' : error.message); return; }
     box.innerHTML = K.table([
       { l: 'Name', f: u => esc(u.display_name || '') + '<span class="sub2">' + esc(u.username || u.email || '') + '</span>' },
       { l: 'Role', f: u => esc(u.is_owner ? 'Owner' : u.role) },
+    ].concat(NTC.multi() ? [{ l: 'Branch', f: u => (u.is_owner ? 'All branches' : '<span data-no-translate>' + esc(NTC.branchName(u.branch_id || mainId())) + '</span>') }] : [], [
       { l: 'Status', f: u => u.active ? K.badge('Active', 'ok') : K.badge('Switched off', 'mute') },
       { l: '', cls: 'n', f: u => u.is_owner ? '' : '<button class="btn sm" data-u="' + u.user_id + '" data-a="edit">Edit</button> <button class="btn sm" data-u="' + u.user_id + '" data-a="reset">Reset password</button>' }
-    ], data);
+    ]), data);
     box.onclick = e => {
       const b = e.target.closest('[data-u]'); if (!b) return;
       const u = data.find(x => x.user_id === b.dataset.u);
@@ -673,22 +839,25 @@
       { k: 'name', l: 'Full name', req: 1, w: 'full' },
       { k: 'username', l: 'Username', req: 1, hint: 'They sign in with this, e.g. ama.' + (A.getS().settings.org || '').toLowerCase().split(/\s+/)[0].replace(/[^a-z0-9]/g, '') },
       { k: 'role', l: 'Role', t: 'select', opts: roleOpts(), req: 1 },
+    ].concat(branchField(), [
       { k: 'password', l: 'Temporary password', t: 'password', req: 1, hint: 'At least 8 characters. They choose their own the first time they sign in.', w: 'full' }
-    ], saveLabel: 'Add user', onSave: (v, w) => {
+    ]), values: { branch: NTC.branchId() }, saveLabel: 'Add user', onSave: (v, w) => {
       const btn = w.querySelector('.pri:last-child'); if (btn) btn.disabled = true;
       staffCall({ action: 'create', name: v.name, username: v.username, role: v.role, password: v.password })
+        .then(async r => { await setStaffBranch(r.userId, v.branch).catch(e => K.toast('The user was added at the Main branch: ' + e.message, 'bad')); return r; })
         .then(r => { w.remove(); K.modal({ title: 'User added', body: '<p><b>' + esc(v.name) + '</b> can now sign in at this page with:</p><p style="margin-top:10px">Username: <b>' + esc(r.username) + '</b><br>Password: the temporary password you typed</p>', buttons: [{ l: 'Done', cls: 'pri' }] }); A.go('settings'); })
         .catch(err => { if (btn) btn.disabled = false; K.toast(err.message, 'bad'); });
       return false;
     } });
   }
   function editUser(u) {
-    K.formModal({ title: 'Edit ' + (u.display_name || u.username), values: { name: u.display_name, role: u.role, active: u.active ? 'yes' : 'no' }, fields: [
+    K.formModal({ title: 'Edit ' + (u.display_name || u.username), values: { name: u.display_name, role: u.role, active: u.active ? 'yes' : 'no', branch: u.branch_id || mainId() }, fields: [
       { k: 'name', l: 'Full name', req: 1, w: 'full' },
       { k: 'role', l: 'Role', t: 'select', opts: roleOpts(), req: 1, blank: false },
       { k: 'active', l: 'Can sign in', t: 'select', opts: [{ v: 'yes', l: 'Yes' }, { v: 'no', l: 'No, switch off' }], blank: false }
-    ], onSave: (v, w) => {
+    ].concat(branchField()), onSave: (v, w) => {
       staffCall({ action: 'update', userId: u.user_id, name: v.name, role: v.role, active: v.active === 'yes' })
+        .then(() => setStaffBranch(u.user_id, v.branch))
         .then(() => { w.remove(); K.toast('Saved', 'ok'); A.go('settings'); }).catch(err => K.toast(err.message, 'bad'));
       return false;
     } });

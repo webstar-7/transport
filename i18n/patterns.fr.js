@@ -6,6 +6,13 @@
   var dates = function (s) { return s.replace(new RegExp('\\b(\\d{1,2}) ' + M + '\\b', 'g'), function (_, d, m) { return d + ' ' + MO[m]; }).replace(/\b(Sun|Mon|Tue|Wed|Thu|Fri|Sat)\b/g, function (d) { return DAY[d]; }); };
   var pl = function (n, one, many) { return n + ' ' + (Number(n) > 1 ? many : one); };
   window.NT_FR_PATTERNS = (window.NT_FR_PATTERNS || []).concat([
+    // branches
+    [/^Paid until (.+)$/, function (m) { return 'Payée jusqu’au ' + dates(m[1]); }],
+    [/^(.+) is paused$/, function (m) { return m[1] + ' est en pause'; }],
+    [/^Normal price (.+)$/, function (m) { return 'Prix normal ' + m[1]; }],
+    [/^Only this branch changes\. Normal price: (.+)$/, function (m) { return 'Seule cette succursale change. Prix normal : ' + m[1]; }],
+    [/^Selling price at this branch \((.+?)\)( \*)?$/, function (m) { return 'Prix de vente dans cette succursale (' + m[1] + ')' + (m[2] || ''); }],
+    [/^Only (\d+) left of (.+)$/, function (m) { return 'Il ne reste que ' + m[1] + ' : ' + m[2]; }],
     [new RegExp('^(?:(Sun|Mon|Tue|Wed|Thu|Fri|Sat),? )?\\d{1,2} ' + M + '(?: \\d{4})?(?:,? \\d{1,2}:\\d{2})?$'), function (m) { return dates(m[0]); }],
     [/^Runs out in (\d+) days?$/, function (m) { return 'Expire dans ' + pl(m[1], 'jour', 'jours'); }],
     [/^Ran out (.+)$/, function (m) { return 'Expiré le ' + dates(m[1]); }],
