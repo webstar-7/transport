@@ -142,7 +142,7 @@
     return rows.filter(x => NTC.branchOf(x) === want);
   };
   // numbers people read out or scan must differ between branches: DX-0001 at Main, DX2-0001 at the next branch
-  NTC.prefix = p => { const i = NTC.multi() ? brs().findIndex(b => b.id === NTC.branchId()) : 0; return i > 0 ? p.replace(/-$/, '') + (i + 1) + '-' : p; };
+  NTC.prefix = (p, id) => { const i = NTC.multi() ? brs().findIndex(b => b.id === (id || NTC.branchId())) : 0; return i > 0 ? p.replace(/-$/, '') + (i + 1) + '-' : p; };
   // reports: each branch on its own, then the total (owners with more than one branch).
   // cols: [{ k, l, m: money }], row(branch) -> { k: number }
   NTC.branchTable = (title, cols, row, note) => {
