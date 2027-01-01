@@ -45,7 +45,7 @@
 "Selling a ticket": "Vendre un billet",
 "Sold by": "Vendu par",
 "Station manager": "Chef de gare",
-"Takings today": "Recette du jour",
+"Takings today": "Recettes du jour",
 "That seat was just sold": "Cette place vient d’être vendue",
 "That vehicle is already on a trip at this time": "Ce véhicule est déjà en voyage à cette heure",
 "Ticket clerk": "Guichetier",
@@ -87,5 +87,12 @@
 "Type": "Type",
 "Transport Operator Manager": "Gestion de transport",
 "Door": "Porte",
-"Coach": "Car"
+"Coach": "Car",
+"The rest of this page shows the branch you are working in. Change it at the top.": "Le reste de cette page montre la succursale où vous travaillez. Changez-la en haut.",
+"Collected today": "Encaissé aujourd’hui",
+"Collected": "Encaissé",
+"Takings by branch in this period": "Recettes par succursale sur cette période",
+"From this station": "Au départ de cette gare",
+"From other stations": "Au départ des autres gares",
+"Station": "Gare"
 }
