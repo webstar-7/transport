@@ -154,6 +154,27 @@
         .concat(cols.map(c => ({ l: c.l, cls: 'num', f: x => { const v = c.m ? K.money(x[c.k]) : x[c.k]; return x.tot ? '<b>' + v + '</b>' : v; } }))), rows.concat([tot])) +
       (note ? '<p class="small muted" style="padding:10px 16px 14px">' + esc(note) + '</p>' : '') + '</div>';
   };
+  // The server only gives staff the records of their own branch (and what branches share). This says which records this
+  // device should hold; when it changes (moved to another branch, a second branch added, another person signs in on this device),
+  // everything is loaded again and what no longer belongs here is removed from the device.
+  let scope = null;
+  const scopeKey = () => (!NTC.multi() || me.isOwner ? 'all' : JSON.stringify([org.branch_id || mainId(), me.role, (A.getS().settings || {}).ownLab || 0]));
+  async function syncScope() {
+    if (!org || scopeKey() === scope) return;
+    diffNow(); await flush(); await pull(true);
+  }
+  function prune(seen) {
+    const S = A.getS(); let gone = false;
+    (C.branchTables || []).forEach(tbl => {
+      const rows = S.t[tbl] || [];
+      for (let i = rows.length - 1; i >= 0; i--) {
+        const k = tbl + SEP + rows[i].id;
+        if (!seen.has(k) && !outbox[k] && snap.has(k)) { rows.splice(i, 1); snap.delete(k); gone = true; }   // off this device; not a deletion
+      }
+    });
+    if (gone && C.onData) { try { C.onData(); } catch (e) { console.error(e); } }
+    return gone;
+  }
   const branchLapsed = b => !!(b && !b.is_main && b.paid_through_date && daysLeft(b.paid_through_date) < -7);
   const branchKey = () => 'nt-biz-branch-' + org.id;
   function settleBranch() {
@@ -171,11 +192,11 @@
     const f = !error && (data || []).find(x => x.id === o.id);
     if (!f || org !== o) return;
     const was = JSON.stringify([o.branches, o.branch_id]);
-    if (JSON.stringify([f.branches, f.branch_id]) === was) { checkPaused(); return; }
+    if (JSON.stringify([f.branches, f.branch_id]) === was) { if (!checkPaused()) syncScope(); return; }
     diffNow();
     o.branches = f.branches; o.branch_id = f.branch_id; settleBranch();
     lsSet('nt-biz-last-' + CFG.app + '-' + authUser.id, o);
-    if (!checkPaused()) rerender();
+    if (!checkPaused()) { rerender(); syncScope(); }
   }
   function checkPaused() {
     if (!NTC.multi() || me.isOwner || !branchLapsed(NTC.branch())) return false;
@@ -344,8 +365,8 @@
     if (NTC.multi() && !me.isOwner && branchLapsed(NTC.branch())) return screenPaused();
     const cache = lsGet(cacheKey());
     let S;
-    if (cache && cache.S) { S = cache.S; outbox = cache.outbox || {}; lastRev = cache.rev || 0; }
-    else { S = blankState(); outbox = {}; lastRev = 0; }
+    if (cache && cache.S) { S = cache.S; outbox = cache.outbox || {}; lastRev = cache.rev || 0; scope = cache.scope || 'all'; }
+    else { S = blankState(); outbox = {}; lastRev = 0; scope = null; }
     A.setS(S); A.setUser(me);
     snap = collect(true);
     Object.keys(outbox).forEach(k => { const v = outbox[k]; if (v.deleted) snap.delete(k); });
@@ -355,9 +376,13 @@
       void l;
       pull(true).then(ok => {
         if (!ok && netState !== 'ok') return screenMessage('Could not load your records', 'Connect to the internet and try again.', [{ l: 'Try again', cls: 'pri', fn: () => openOrg(o) }, { l: 'Sign out', fn: NTC.signOut }]);
-        if (!pulledRows) seedNew();          // nothing on the server yet: a brand-new business
+        if (!pulledRows && !NTC.multi()) seedNew();          // nothing on the server yet: a brand-new business
         enterApp();
       });
+    } else if (scopeKey() !== scope && navigator.onLine !== false) {
+      // this device holds someone else's branch: sort that out before showing anything
+      frame('<h2>Opening ' + esc(o.name) + '\u2026</h2><p class="sub">Loading your records.</p>');
+      syncScope().then(enterApp);
     } else { enterApp(); pull(); flush(); }
   }
   function blankState() {
@@ -377,7 +402,7 @@
   function enterApp() {
     A.enter();
     clearInterval(pollTimer);
-    pollTimer = setInterval(() => { flush(); pull(); NTC.smsFlush(); if (++pollN % 15 === 0) refreshBranches(); }, 20000);
+    pollTimer = setInterval(() => { flush(); if (scopeKey() === scope) pull(); else syncScope(); NTC.smsFlush(); if (++pollN % 15 === 0) refreshBranches(); }, 20000);
     loadSmsStatus(); setTimeout(NTC.smsFlush, 1500);
   }
   function screenLocked() {
@@ -448,7 +473,7 @@
   }
   function saveCache() {
     if (!org) return;
-    lsSet(cacheKey(), { S: A.getS(), outbox, rev: lastRev });
+    lsSet(cacheKey(), { S: A.getS(), outbox, rev: lastRev, scope });
   }
   function diffNow() {
     clearTimeout(diffTimer); diffTimer = null;
@@ -458,7 +483,7 @@
       if (snap.get(k) !== json) { const [tbl, id] = k.split(SEP); const was = outbox[k]; outbox[k] = { tbl, id, data: JSON.parse(json), deleted: false }; if (merges(tbl)) outbox[k].base = was ? was.base : snap.get(k); }
     });
     snap.forEach((json, k) => {
-      if (!cur.has(k)) { const [tbl, id] = k.split(SEP); outbox[k] = { tbl, id, data: {}, deleted: true }; }
+      if (!cur.has(k)) { const [tbl, id] = k.split(SEP); const at = (/"branch_id":"([^"]+)"/.exec(json) || [])[1]; outbox[k] = { tbl, id, data: at ? { branch_id: at } : {}, deleted: true }; }   // the server needs to know whose it was
     });
     snap = cur;
     saveCache();
@@ -509,6 +534,7 @@
     if (pulling || !org) return true;
     pulling = true;
     let changed = false, ok = true;
+    const seen = new Set(), key = full ? scopeKey() : null;
     try {
       let from = full ? 0 : Math.max(0, lastRev - 500);    // a little overlap, in case a write committed late
       for (;;) {
@@ -518,11 +544,13 @@
         pulledRows += data.length;
         if (data.length && diffTimer) diffNow();           // something was entered a moment ago: note it before it can be replaced
         if (apply(data)) changed = true;
+        if (full) data.forEach(r => { if (!r.deleted) seen.add(r.tbl + SEP + r.id); });
         data.forEach(r => { if (r.rev > lastRev) lastRev = r.rev; });
         if (data.length < 1000) break;
         from = data[data.length - 1].rev;
       }
       if (ok) netState = 'ok';
+      if (ok && full) { if (scope !== null && prune(seen)) changed = true; scope = key; }
     } catch (e) { ok = false; netState = isNetErr(e) ? 'offline' : 'error'; }
     pulling = false;
     if (changed) { saveCache(); rerender(); } else if (ok) saveCache();
