@@ -426,5 +426,6 @@
 "We could not confirm that payment": "Nous n’avons pas pu confirmer ce paiement",
 "If you were charged, call NYANSATEK on 0536 340 578 and quote:": "Si vous avez été débité, appelez NYANSATEK au +233 536 340 578 en indiquant :",
 "This branch’s subscription has ended and its staff are paused. Renew it in Settings › Branches.": "L’abonnement de cette succursale est terminé et son personnel est en pause. Renouvelez-le dans Réglages › Succursales.",
-"This branch’s subscription has ended. Ask the owner to renew it in Settings › Branches. Its records are safe.": "L’abonnement de cette succursale est terminé. Demandez au propriétaire de le renouveler dans Réglages › Succursales. Ses données sont en sécurité."
+"This branch’s subscription has ended. Ask the owner to renew it in Settings › Branches. Its records are safe.": "L’abonnement de cette succursale est terminé. Demandez au propriétaire de le renouveler dans Réglages › Succursales. Ses données sont en sécurité.",
+"All branches: for an accountant or supervisor. They see every branch and the totals, but can’t change users, branches or payment.": "Toutes les succursales : pour un comptable ou un superviseur. Il voit chaque succursale et les totaux, mais ne peut modifier ni les utilisateurs, ni les succursales, ni le paiement."
 }

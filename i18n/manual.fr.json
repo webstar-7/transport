@@ -186,8 +186,10 @@
 [
 "Réglages → <b>Succursales</b> → <b>Ajouter une succursale</b> : donnez-lui le nom de la gare et payez par Mobile Money ou carte. La première succursale est comprise dans votre formule. {go:settings|Ouvrir les Réglages}",
 "Réglages → <b>Utilisateurs</b> → <b>Modifier</b> : affectez chaque guichetier à sa gare. Vous choisissez en haut de l’écran la gare où vous travaillez.",
+"Votre comptable ou un superviseur a besoin de toutes les succursales ? Réglages → <b>Utilisateurs</b> → <b>Modifier</b>, puis choisissez <b>Toutes les succursales</b>. Il voit chaque succursale et les totaux selon son rôle, mais ne peut modifier ni les utilisateurs, ni les succursales, ni le paiement.",
 "Programmez un voyage en travaillant dans la gare de départ. {go:trips|Ouvrir}",
 "Un billet retour ? Page de réservation → <b>Au départ des autres gares</b>. L’argent compte pour la gare qui l’a encaissé, et la place est prise partout. {go:book|Ouvrir}",
+"Un tarif différent dans une gare ? Choisissez-la en haut, puis la page des lignes → <b>Modifier</b> et tapez son tarif. Il s’applique aux voyages qui partent de là, quel que soit le vendeur. {go:routes|Ouvrir}",
 "Un véhicule ne peut pas être affecté à deux voyages en même temps, même par deux gares.",
 "La vue d’ensemble et la page des billets montrent chaque gare, puis le total. {go:tickets|Ouvrir}"
 ]

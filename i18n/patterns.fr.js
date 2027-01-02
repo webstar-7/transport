@@ -79,6 +79,16 @@
     [/^Text (.+) that the results are ready$/, function (m) { return 'Prévenir ' + m[1] + ' par SMS que les résultats sont prêts'; }],
     [/^How to use (.+)$/, function (m, tr) { return 'Mode d\u2019emploi de ' + (tr(m[1]) || m[1]); }],
     [/^(\d+) characters? · (\d+) credits? each$/, function (m) { return m[1] + ' caractère(s) · ' + m[2] + ' crédit(s) chacun'; }],
+    [/^(\d+) of (\d+) counted$/, function (m) { return m[1] + ' comptés sur ' + m[2]; }],
+    [/^(\d+) short, (\d+) over\. The owner can see the details\.$/, function (m) { return m[1] + ' manquant(s), ' + m[2] + ' en trop. Le propriétaire voit les détails.'; }],
+    [/^Finish the count of (\d+) medicines\? Stock will be set to what you counted\.$/, function (m) { return 'Terminer l\u2019inventaire de ' + m[1] + ' médicament(s) ? Le stock sera mis à ce que vous avez compté.'; }],
+    [/^(\d+) of (\d+) samples did not arrive\? The centre will be asked to take them again\.$/, function (m) { return m[1] + ' échantillon(s) sur ' + m[2] + ' ne sont pas arrivés ? Le centre devra les prélever à nouveau.'; }],
+    [/^(\d+) samples are on their way to the lab\. Print the list and put it in the box\.$/, function (m) { return m[1] + ' échantillon(s) en route vers le laboratoire. Imprimez la liste et mettez-la dans la boîte.'; }],
+    [/^Did not arrive: (.+)$/, function (m) { return 'Non arrivé : ' + m[1]; }],
+    [/^(.+) is not in this batch$/, function (m) { return m[1] + ' ne fait pas partie de cet envoi'; }],
+    [/^Normal fare (.+)$/, function (m) { return 'Tarif normal ' + m[1]; }],
+    [/^Fare from this station \((.+)\)$/, function (m) { return 'Tarif au départ de cette gare (' + m[1] + ')'; }],
+    [/^Only trips from this station change\. Normal fare: (.+)$/, function (m) { return 'Seuls les voyages au départ de cette gare changent. Tarif normal : ' + m[1]; }],
     // "Amount (₦)", "Price (CFA)", "Commission (%)": translate the label, keep what's in brackets
     [/^(.+?) \(([^()]{1,12})\)$/, function (m, tr) { var x = tr(m[1]); return x != null ? x + ' (' + m[2] + ')' : null; }],
     // required fields: "Patient *"

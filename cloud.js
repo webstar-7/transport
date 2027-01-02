@@ -120,6 +120,8 @@
   const perBranch = tbl => !!(C && C.branchTables && C.branchTables.includes(tbl));
   NTC.multi = () => on && !!(C && C.branchTables) && brs().length > 1;
   NTC.isOwner = () => !!(me && me.isOwner);
+  // the owner, or a staff member the owner gave every branch (an accountant): all records, the totals, and any branch to work at
+  NTC.seesAll = () => !!(me && (me.isOwner || me.all));
   NTC.branches = () => brs().slice();                                  // Main first, then in the order they were added
   NTC.branch = () => brs().find(b => b.id === branchId) || mainBranch();
   NTC.branchId = () => (NTC.branch() || {}).id || null;
@@ -146,7 +148,7 @@
   // reports: each branch on its own, then the total (owners with more than one branch).
   // cols: [{ k, l, m: money }], row(branch) -> { k: number }
   NTC.branchTable = (title, cols, row, note) => {
-    if (!NTC.multi() || !NTC.isOwner()) return '';
+    if (!NTC.multi() || !NTC.seesAll()) return '';
     const here = NTC.branchId(), rows = brs().map(b => Object.assign({ n: b.name, here: b.id === here }, row(b))), tot = { tot: 1 };
     cols.forEach(c => { tot[c.k] = rows.reduce((t, x) => t + (Number(x[c.k]) || 0), 0); });
     return '<div class="card tc" style="margin-bottom:16px"><h3 style="padding:14px 16px 0">' + esc(title) + '</h3>' +
@@ -158,7 +160,7 @@
   // device should hold; when it changes (moved to another branch, a second branch added, another person signs in on this device),
   // everything is loaded again and what no longer belongs here is removed from the device.
   let scope = null;
-  const scopeKey = () => (!NTC.multi() || me.isOwner ? 'all' : JSON.stringify([org.branch_id || mainId(), me.role, (A.getS().settings || {}).ownLab || 0]));
+  const scopeKey = () => (!NTC.multi() || NTC.seesAll() ? 'all' : JSON.stringify([org.branch_id || mainId(), me.role, (A.getS().settings || {}).ownLab || 0]));
   async function syncScope() {
     if (!org || scopeKey() === scope) return;
     diffNow(); await flush(); await pull(true);
@@ -178,7 +180,7 @@
   const branchLapsed = b => !!(b && !b.is_main && b.paid_through_date && daysLeft(b.paid_through_date) < -7);
   const branchKey = () => 'nt-biz-branch-' + org.id;
   function settleBranch() {
-    const saved = me.isOwner ? lsGet(branchKey()) : org.branch_id;
+    const saved = NTC.seesAll() ? lsGet(branchKey()) : org.branch_id;
     branchId = (brs().find(b => b.id === saved) || mainBranch() || {}).id || null;
   }
   function switchBranch(id) {
@@ -191,15 +193,15 @@
     const { data, error } = await sb.rpc('biz_my_orgs', { p_app: CFG.app }).then(r => r, e => ({ error: e }));
     const f = !error && (data || []).find(x => x.id === o.id);
     if (!f || org !== o) return;
-    const was = JSON.stringify([o.branches, o.branch_id]);
-    if (JSON.stringify([f.branches, f.branch_id]) === was) { if (!checkPaused()) syncScope(); return; }
+    const was = JSON.stringify([o.branches, o.branch_id, !!o.all_branches]);
+    if (JSON.stringify([f.branches, f.branch_id, !!f.all_branches]) === was) { if (!checkPaused()) syncScope(); return; }
     diffNow();
-    o.branches = f.branches; o.branch_id = f.branch_id; settleBranch();
+    o.branches = f.branches; o.branch_id = f.branch_id; o.all_branches = me.all = !!f.all_branches; settleBranch();
     lsSet('nt-biz-last-' + CFG.app + '-' + authUser.id, o);
     if (!checkPaused()) { rerender(); syncScope(); }
   }
   function checkPaused() {
-    if (!NTC.multi() || me.isOwner || !branchLapsed(NTC.branch())) return false;
+    if (!NTC.multi() || NTC.seesAll() || !branchLapsed(NTC.branch())) return false;
     diffNow(); flush(); clearInterval(pollTimer); screenPaused(); return true;
   }
   function screenPaused() {
@@ -359,10 +361,10 @@
   function openOrg(o) {
     org = o; applyLoc(o); lsSet('nt-biz-last-' + CFG.app + '-' + authUser.id, o);
     const name = o.display_name || (authUser.user_metadata && authUser.user_metadata.full_name) || authUser.email;
-    me = { name, role: o.is_owner ? ownerRole() : o.role, isOwner: o.is_owner, email: authUser.email };
+    me = { name, role: o.is_owner ? ownerRole() : o.role, isOwner: o.is_owner, all: !!o.all_branches, email: authUser.email };
     if (o.usable === false) return screenLocked();
     settleBranch();
-    if (NTC.multi() && !me.isOwner && branchLapsed(NTC.branch())) return screenPaused();
+    if (NTC.multi() && !NTC.seesAll() && branchLapsed(NTC.branch())) return screenPaused();
     const cache = lsGet(cacheKey());
     let S;
     if (cache && cache.S) { S = cache.S; outbox = cache.outbox || {}; lastRev = cache.rev || 0; scope = cache.scope || 'all'; }
@@ -630,7 +632,7 @@
     if (r) [...r.children].forEach(c => { if (c.id !== 'ntsync' && /SMS/i.test(c.textContent)) c.remove(); });
     if (org && NTC.multi()) {
       const cb = NTC.branch();
-      if (r) r.insertAdjacentHTML('afterbegin', me.isOwner
+      if (r) r.insertAdjacentHTML('afterbegin', NTC.seesAll()
         ? '<label style="display:flex;align-items:center;gap:7px;font-size:13.5px"><span class="muted">Branch</span><select id="ntbranch" data-no-translate aria-label="Branch" style="width:auto;max-width:200px;padding:5px 8px">' + brs().map(x => '<option value="' + x.id + '"' + (x.id === cb.id ? ' selected' : '') + '>' + esc(x.name) + '</option>').join('') + '</select></label>'
         : '<span class="chip"><span>Branch</span> <b data-no-translate>' + esc(cb.name) + '</b></span>');
       const pick = document.getElementById('ntbranch'); if (pick) pick.onchange = () => switchBranch(pick.value);
@@ -759,10 +761,10 @@
       return false;
     } });
   }
-  const branchField = () => (NTC.multi() ? [{ k: 'branch', l: 'Branch', t: 'select', opts: brs().map(b => ({ v: b.id, l: b.name })), blank: false }] : []);
+  const branchField = () => (NTC.multi() ? [{ k: 'branch', l: 'Branch', t: 'select', opts: brs().map(b => ({ v: b.id, l: b.name })).concat([{ v: '*', l: 'All branches' }]), blank: false, hint: 'All branches: for an accountant or supervisor. They see every branch and the totals, but can\u2019t change users, branches or payment.' }] : []);
   async function setStaffBranch(userId, id) {
     if (!NTC.multi() || !id) return;
-    const { error } = await sb.rpc('biz_set_member_branch', { p_org: org.id, p_user: userId, p_branch: id === mainId() ? null : id });
+    const { error } = await sb.rpc('biz_set_member_branch', Object.assign({ p_org: org.id, p_user: userId, p_branch: id === mainId() || id === '*' ? null : id }, id === '*' ? { p_all: true } : {}));
     if (error) throw new Error(isNetErr(error) ? 'No internet connection' : error.message);
   }
 
@@ -892,12 +894,12 @@
 
   async function loadUsers(el) {
     const box = el.querySelector('#ntusers'); if (!box) return;
-    const { data, error } = await sb.from('biz_members').select('user_id,display_name,username,email,role,is_owner,active,branch_id').eq('org_id', org.id).order('created_at');
+    const { data, error } = await sb.from('biz_members').select('*').eq('org_id', org.id).order('created_at');
     if (error) { box.innerHTML = K.empty('Could not load users', isNetErr(error) ? 'Connect to the internet to manage users.' : error.message); return; }
     box.innerHTML = K.table([
       { l: 'Name', f: u => esc(u.display_name || '') + '<span class="sub2">' + esc(u.username || u.email || '') + '</span>' },
       { l: 'Role', f: u => esc(u.is_owner ? 'Owner' : u.role) },
-    ].concat(NTC.multi() ? [{ l: 'Branch', f: u => (u.is_owner ? 'All branches' : '<span data-no-translate>' + esc(NTC.branchName(u.branch_id || mainId())) + '</span>') }] : [], [
+    ].concat(NTC.multi() ? [{ l: 'Branch', f: u => (u.is_owner || u.all_branches ? 'All branches' : '<span data-no-translate>' + esc(NTC.branchName(u.branch_id || mainId())) + '</span>') }] : [], [
       { l: 'Status', f: u => u.active ? K.badge('Active', 'ok') : K.badge('Switched off', 'mute') },
       { l: '', cls: 'n', f: u => u.is_owner ? '' : '<button class="btn sm" data-u="' + u.user_id + '" data-a="edit">Edit</button> <button class="btn sm" data-u="' + u.user_id + '" data-a="reset">Reset password</button>' }
     ]), data);
@@ -935,7 +937,7 @@
     } });
   }
   function editUser(u) {
-    K.formModal({ title: 'Edit ' + (u.display_name || u.username), values: { name: u.display_name, role: u.role, active: u.active ? 'yes' : 'no', branch: u.branch_id || mainId() }, fields: [
+    K.formModal({ title: 'Edit ' + (u.display_name || u.username), values: { name: u.display_name, role: u.role, active: u.active ? 'yes' : 'no', branch: u.all_branches ? '*' : u.branch_id || mainId() }, fields: [
       { k: 'name', l: 'Full name', req: 1, w: 'full' },
       { k: 'role', l: 'Role', t: 'select', opts: roleOpts(), req: 1, blank: false },
       { k: 'active', l: 'Can sign in', t: 'select', opts: [{ v: 'yes', l: 'Yes' }, { v: 'no', l: 'No, switch off' }], blank: false }
